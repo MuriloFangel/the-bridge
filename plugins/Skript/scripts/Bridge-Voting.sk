@@ -13,7 +13,8 @@ function bridge_startVote(inst: text, type: text, duration: integer, reqTeam: in
     if {bridge::instance::%{_inst}%::match_id} is not set:
         stop
     if {bridge::instance::%{_inst}%::frozen} is true:
-        stop
+        if {_type} is not "REDISTRIBUICAO":
+            stop
     if {bridge::instance::%{_inst}%::in_pause} is true:
         stop
     if {bridge::instance::%{_inst}%::resume_active} is true:
@@ -45,6 +46,14 @@ function bridge_startVote(inst: text, type: text, duration: integer, reqTeam: in
         bridge_chatInstance({_inst}, "&eGOL DE OURO &8| &7O tempo acabou com o placar empatado.")
         bridge_chatInstance({_inst}, "&7Cada time precisa de SIM de pelo menos metade dos presentes.")
         bridge_chatInstance({_inst}, "&7Ambos aprovando: próximo gol vence. Sem consenso: empate final.")
+    else if {_type} is "EQUILIBRIO":
+        bridge_chatInstance({_inst}, "&eEQUILÍBRIO INICIAL &8| &7Os times começaram desequilibrados.")
+        bridge_chatInstance({_inst}, "&7Aprovação: mais SIM que NÃO entre votantes (empate ou zero votos rejeita).")
+        bridge_chatInstance({_inst}, "&7Se aprovado, jogadores aleatórios do time maior serão movidos até diferença máxima de 1.")
+    else if {_type} is "REDISTRIBUICAO":
+        bridge_chatInstance({_inst}, "&eREDISTRIBUIÇÃO DE CRISE &8| &7Um time ficou abaixo de 50 por cento após o prazo.")
+        bridge_chatInstance({_inst}, "&7Aprovação: mais SIM que NÃO entre votantes (empate ou zero votos rejeita).")
+        bridge_chatInstance({_inst}, "&7Se aprovado, times serão equilibrados e ambos os placares ajustados para a média (sem resetar a ponte).")
 
     loop {bridge::instance::%{_inst}%::team::1::players::*}:
         if bridge_isPresent(loop-value, {_inst}) is true:
@@ -125,20 +134,52 @@ command /bridgevote [<text>]:
 function bridge_checkVoteEarlyComplete(inst: text):
     if {bridge::instance::%{_inst}%::match_id} is not set:
         stop
-    if {bridge::instance::%{_inst}%::frozen} is true:
-        stop
     if {bridge::instance::%{_inst}%::resume_active} is true:
         stop
     if {bridge::instance::%{_inst}%::voting::active} is not true:
-        bridge_checkPauseResumeVotes({_inst})
+        if {bridge::instance::%{_inst}%::frozen} is not true:
+            bridge_checkPauseResumeVotes({_inst})
         stop
     if {bridge::instance::%{_inst}%::voting::match_id} is not {bridge::instance::%{_inst}%::match_id}:
         stop
     if {bridge::instance::%{_inst}%::in_pause} is true:
         stop
     set {_type} to {bridge::instance::%{_inst}%::voting::type}
-    # Os dois tipos atualmente implementados têm aprovação por time.
-    # Votos registrados são definitivos; ausentes não compõem o eleitorado atual.
+    if {bridge::instance::%{_inst}%::frozen} is true:
+        if {_type} is not "REDISTRIBUICAO":
+            stop
+    # Votações globais (mais SIM que NÃO entre votantes; empate/nenhum voto rejeita).
+    if {_type} is "EQUILIBRIO" or "REDISTRIBUICAO":
+        set {_total} to 0
+        set {_yes} to 0
+        set {_no} to 0
+        loop 2 times:
+            set {_team} to loop-value
+            loop {bridge::instance::%{_inst}%::team::%{_team}%::players::*}:
+                set {_voter} to loop-value-2
+                if bridge_isPresent({_voter}, {_inst}) is true:
+                    add 1 to {_total}
+                    set {_u} to {_voter}'s uuid
+                    set {_vote} to {bridge::instance::%{_inst}%::voting::votes::%{_u}%}
+                    if {_vote} is "SIM":
+                        add 1 to {_yes}
+                    else if {_vote} is "NAO":
+                        add 1 to {_no}
+        if {_total} <= 0:
+            bridge_evaluateVote({_inst})
+            stop
+        set {_remaining} to {_total} - {_yes} - {_no}
+        if {_yes} > ({_no} + {_remaining}):
+            bridge_evaluateVote({_inst})
+            stop
+        if {_no} >= ({_yes} + {_remaining}):
+            bridge_evaluateVote({_inst})
+            stop
+        if {_remaining} <= 0:
+            bridge_evaluateVote({_inst})
+            stop
+        stop
+    # Votações por time (PAUSA e GOL DE OURO).
     if {_type} is not "PAUSA":
         if {_type} is not "GOL DE OURO":
             stop
@@ -172,6 +213,73 @@ function bridge_checkVoteEarlyComplete(inst: text):
     if {_bothApproved} is true:
         bridge_evaluateVote({_inst})
 
+function bridge_rebalanceTeams(inst: text, isCrisis: boolean):
+    set {_arena} to {bridge::instance::%{_inst}%::arena}
+    set {_moved} to 0
+    loop 20 times:
+        delete {_p1::*}
+        delete {_p2::*}
+        loop {bridge::instance::%{_inst}%::team::1::players::*}:
+            if bridge_isPresent(loop-value-2, {_inst}) is true:
+                add loop-value-2 to {_p1::*}
+        loop {bridge::instance::%{_inst}%::team::2::players::*}:
+            if bridge_isPresent(loop-value-2, {_inst}) is true:
+                add loop-value-2 to {_p2::*}
+        set {_n1} to size of {_p1::*}
+        set {_n2} to size of {_p2::*}
+        if abs({_n1} - {_n2}) <= 1:
+            exit loop
+        if {_n1} > {_n2}:
+            set {_fromTeam} to 1
+            set {_toTeam} to 2
+            set {_pool::*} to {_p1::*}
+        else:
+            set {_fromTeam} to 2
+            set {_toTeam} to 1
+            set {_pool::*} to {_p2::*}
+        set {_picked} to random element out of {_pool::*}
+        if {_picked} is not set:
+            exit loop
+        set {_pu} to {_picked}'s uuid
+        loop {bridge::instance::%{_inst}%::team::%{_fromTeam}%::players::*}:
+            set {_ref} to loop-value-2
+            if {_ref}'s uuid is {_pu}:
+                remove loop-value-2 from {bridge::instance::%{_inst}%::team::%{_fromTeam}%::players::*}
+        add {_picked} to {bridge::instance::%{_inst}%::team::%{_toTeam}%::players::*}
+        set {bridge::player::%{_pu}%::team} to {_toTeam}
+        set {bridge::instance::%{_inst}%::members::%{_pu}%::team} to {_toTeam}
+        set {_toColor} to {bridge::arena::%{_arena}%::team::%{_toTeam}%::color}
+        set {_toName} to bridge_getTeamName({_toColor})
+        if {bridge::instance::%{_inst}%::state} is "CAGE":
+            set {_orig} to {bridge::arena::%{_arena}%::team::%{_toTeam}%::cage}
+            if {_orig} is not set:
+                set {_sp} to {bridge::arena::%{_arena}%::team::%{_toTeam}%::sponge}
+                set {_orig} to location 7 blocks above {_sp}
+                set yaw of {_orig} to yaw of {_sp}
+                set pitch of {_orig} to pitch of {_sp}
+        else:
+            set {_orig} to {bridge::arena::%{_arena}%::team::%{_toTeam}%::sponge}
+        set {_dest} to bridge_getLoc({_orig}, {_inst})
+        teleport {_picked} to {_dest}
+        bridge_giveKit({_picked}, {_toColor})
+        send "%{bridge::config::prefix}% &eVocê foi movido para o %{_toName}% &epara equilibrar a partida!" to {_picked}
+        add 1 to {_moved}
+    set {bridge::instance::%{_inst}%::team::1::initial_size} to bridge_presentCount({_inst}, 1)
+    set {bridge::instance::%{_inst}%::team::2::initial_size} to bridge_presentCount({_inst}, 2)
+    if {_isCrisis} is true:
+        set {_s1} to {bridge::instance::%{_inst}%::team::1::score}
+        set {_s2} to {bridge::instance::%{_inst}%::team::2::score}
+        if {_s1} is not set:
+            set {_s1} to 0
+        if {_s2} is not set:
+            set {_s2} to 0
+        set {_avg} to floor(({_s1} + {_s2}) / 2)
+        set {bridge::instance::%{_inst}%::team::1::score} to {_avg}
+        set {bridge::instance::%{_inst}%::team::2::score} to {_avg}
+        bridge_chatInstance({_inst}, "&aRedistribuição aplicada: &f%{_moved}% &ajogador(es) movido(s). Novo placar igualado em &e%{_avg}%x%{_avg}% &7(sem resetar a ponte).")
+    else:
+        bridge_chatInstance({_inst}, "&aEquilíbrio inicial aplicado: &f%{_moved}% &ajogador(es) movido(s).")
+
 function bridge_evaluateVote(inst: text):
     if {bridge::instance::%{_inst}%::voting::active} is not true:
         stop
@@ -181,6 +289,38 @@ function bridge_evaluateVote(inst: text):
     set {_type} to {bridge::instance::%{_inst}%::voting::type}
     set {_reqTeam} to {bridge::instance::%{_inst}%::voting::request_team}
     delete {bridge::instance::%{_inst}%::voting::active}
+
+    # RESULTADO: VOTAÇÕES GLOBAIS (EQUILIBRIO / REDISTRIBUICAO)
+    if {_type} is "EQUILIBRIO" or "REDISTRIBUICAO":
+        set {_gYes} to 0
+        set {_gNo} to 0
+        set {_gTotal} to 0
+        loop 2 times:
+            set {_t} to loop-value
+            loop {bridge::instance::%{_inst}%::team::%{_t}%::players::*}:
+                if bridge_isPresent(loop-value-2, {_inst}) is true:
+                    add 1 to {_gTotal}
+                    set {_vVote} to {bridge::instance::%{_inst}%::voting::votes::%loop-value-2's uuid%}
+                    if {_vVote} is "SIM":
+                        add 1 to {_gYes}
+                    else if {_vVote} is "NAO":
+                        add 1 to {_gNo}
+        bridge_chatInstance({_inst}, "&eResultado &8| &f%{_type}% &8| &a%{_gYes}% SIM &c%{_gNo}% NÃO &7(de %{_gTotal}% presentes)")
+        if {_gYes} > {_gNo}:
+            if {_type} is "EQUILIBRIO":
+                bridge_rebalanceTeams({_inst}, false)
+            else:
+                set {bridge::instance::%{_inst}%::crisis_redistributed} to true
+                bridge_rebalanceTeams({_inst}, true)
+                bridge_resumeMatchSpot({_inst})
+        else:
+            if {_type} is "EQUILIBRIO":
+                bridge_chatInstance({_inst}, "&cEquilíbrio inicial rejeitado. A partida segue com os times atuais.")
+            else:
+                set {bridge::instance::%{_inst}%::crisis_resolved_no_redist} to true
+                bridge_chatInstance({_inst}, "&cRedistribuição rejeitada. A partida continua sem redistribuir.")
+                bridge_resumeMatchSpot({_inst})
+        stop
 
     set {_t1Yes} to 0
     set {_t1Total} to 0

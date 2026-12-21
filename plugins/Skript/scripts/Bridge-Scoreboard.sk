@@ -240,7 +240,32 @@ function bridge_sidebarRender(p: player, obj: object):
         bridge_setScoreLine({_obj}, "&e%{_footer}%", 1)
         stop
 
-    # 3. SCOREBOARD EM PARTIDA
+    # 3. SCOREBOARD DE ESPECTADOR
+    if {_state} is "SPECTATING":
+        set {_inst} to {bridge::player::%{_u}%::spec_instance}
+        set {_arena} to {bridge::instance::%{_inst}%::arena}
+        set {_s1} to {bridge::instance::%{_inst}%::team::1::score}
+        set {_s2} to {bridge::instance::%{_inst}%::team::2::score}
+        if {_s1} is not set:
+            set {_s1} to 0
+        if {_s2} is not set:
+            set {_s2} to 0
+        set {_n1} to bridge_presentCount({_inst}, 1)
+        set {_n2} to bridge_presentCount({_inst}, 2)
+        set {_timeStr} to bridge_sidebarTime({_inst})
+        bridge_setScoreLine({_obj}, "&bMODO ESPECTADOR", 9)
+        bridge_setScoreLine({_obj}, "&1", 8)
+        bridge_setScoreLine({_obj}, "&fMapa: &a%{_arena}%", 7)
+        bridge_setScoreLine({_obj}, "&fInstância: &7%{_inst}%", 6)
+        bridge_setScoreLine({_obj}, "&fPlacar: &a%{_s1}% &7x &c%{_s2}%", 5)
+        bridge_setScoreLine({_obj}, "&fJogadores: &e%{_n1}%v%{_n2}%", 4)
+        bridge_setScoreLine({_obj}, "&fTempo: %{_timeStr}%", 3)
+        bridge_setScoreLine({_obj}, "&2", 2)
+        bridge_setScoreLine({_obj}, "&7Use &f/l &7para sair", 1)
+        bridge_setScoreLine({_obj}, "&e%{_footer}%", 0)
+        stop
+
+    # 4. SCOREBOARD EM PARTIDA
     if {_state} is "INGAME":
         set {_inst} to {bridge::player::%{_u}%::instance}
         set {_arena} to {bridge::instance::%{_inst}%::arena}

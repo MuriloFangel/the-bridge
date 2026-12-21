@@ -1,0 +1,188 @@
+# ================================================================
+# THE BRIDGE - MODO ESPECTADOR (/spec)
+# Compatível com Spigot/Paper 1.8.8 sem alterar gameplay nem interferir na partida.
+# ================================================================
+
+import:
+    org.bukkit.Bukkit as BridgeSpecBukkit
+    org.bukkit.Material as BridgeSpecMaterial
+    org.bukkit.inventory.ItemStack as BridgeSpecItem
+    java.util.Arrays as BridgeSpecArrays
+
+function bridge_specHideFromAll(p: player):
+    loop all players:
+        if loop-player is not {_p}:
+            loop-player.hidePlayer({_p})
+
+function bridge_specShowToAll(p: player):
+    loop all players:
+        if loop-player is not {_p}:
+            loop-player.showPlayer({_p})
+
+function bridge_specJoin(p: player, inst: text):
+    set {_u} to {_p}'s uuid
+    if {bridge::instance::%{_inst}%::match_id} is not set:
+        send "%{bridge::config::erro}% &cEssa partida não está mais ativa." to {_p}
+        stop
+    if {bridge::player::%{_u}%::state} is set:
+        if {bridge::player::%{_u}%::state} is "SPECTATING":
+            bridge_specLeave({_p}, false)
+        else:
+            send "%{bridge::config::erro}% &cSaia da fila ou partida atual (/l) antes de espectar." to {_p}
+            stop
+    set {_arena} to {bridge::instance::%{_inst}%::arena}
+    set {_orig} to {bridge::arena::%{_arena}%::center}
+    if {_orig} is not set:
+        send "%{bridge::config::erro}% &cCentro da arena não encontrado." to {_p}
+        stop
+    set {_dest} to bridge_getLoc({_orig}, {_inst})
+    set {_dest} to location 8 blocks above {_dest}
+    set {bridge::player::%{_u}%::state} to "SPECTATING"
+    set {bridge::player::%{_u}%::spec_instance} to {_inst}
+    add {_p} to {bridge::instance::%{_inst}%::spectators::*}
+    clear {_p}'s inventory
+    set {_inv} to {_p}.getInventory()
+    {_inv}.setHelmet(null)
+    {_inv}.setChestplate(null)
+    {_inv}.setLeggings(null)
+    {_inv}.setBoots(null)
+    set {_p}'s gamemode to adventure
+    {_p}.setAllowFlight(true)
+    {_p}.setFlying(true)
+    {_p}.setHealth(20.0)
+    {_p}.setFoodLevel(20)
+    {_p}.setFallDistance(0)
+    bridge_specHideFromAll({_p})
+    teleport {_p} to {_dest}
+    send "%{bridge::config::prefix}% &bVocê está espectando &f%{_arena}% &8(%{_inst}%). &7Use &f/l &7ou &f/spec sair &7para voltar ao lobby." to {_p}
+
+function bridge_specLeave(p: player, teleportLobby: boolean = true):
+    set {_u} to {_p}'s uuid
+    if {bridge::player::%{_u}%::state} is not "SPECTATING":
+        stop
+    set {_inst} to {bridge::player::%{_u}%::spec_instance}
+    if {_inst} is set:
+        remove {_p} from {bridge::instance::%{_inst}%::spectators::*}
+    delete {bridge::player::%{_u}%::spec_instance}
+    delete {bridge::player::%{_u}%::state}
+    if {_p} is online:
+        bridge_specShowToAll({_p})
+        {_p}.setFlying(false)
+        {_p}.setAllowFlight(false)
+        set {_p}'s gamemode to adventure
+        {_p}.setFallDistance(0)
+        if {_teleportLobby} is true:
+            if {bridge::config::lobby} is set:
+                teleport {_p} to {bridge::config::lobby}
+            send "%{bridge::config::prefix}% &eVocê saiu do modo espectador." to {_p}
+
+function bridge_specClearInstance(inst: text):
+    set {_list::*} to {bridge::instance::%{_inst}%::spectators::*}
+    loop {_list::*}:
+        bridge_specLeave(loop-value, true)
+    delete {bridge::instance::%{_inst}%::spectators::*}
+
+function bridge_openSpecMenu(p: player):
+    set {_inv} to BridgeSpecBukkit.createInventory(null, 54, colored "&8The Bridge - Assistir Partidas")
+    bridge_menuBind({_p}, {_inv}, "SPEC_LIST")
+    set {_slot} to 10
+    set {_shown} to 0
+    loop {bridge::core::active_instances::*}:
+        set {_inst} to loop-value
+        if {bridge::instance::%{_inst}%::match_id} is set:
+            set {_arena} to {bridge::instance::%{_inst}%::arena}
+            set {_n1} to bridge_presentCount({_inst}, 1)
+            set {_n2} to bridge_presentCount({_inst}, 2)
+            set {_s1} to {bridge::instance::%{_inst}%::team::1::score}
+            set {_s2} to {bridge::instance::%{_inst}%::team::2::score}
+            if {_s1} is not set:
+                set {_s1} to 0
+            if {_s2} is not set:
+                set {_s2} to 0
+            set {_item} to new BridgeSpecItem(BridgeSpecMaterial.EYE_OF_ENDER, 1)
+            set {_meta} to {_item}.getItemMeta()
+            {_meta}.setDisplayName(colored "&b&l%{_arena}% &8(%{_inst}%)")
+            set {_lore} to BridgeSpecArrays.asList(colored "&fModo: &e%{_n1}%v%{_n2}%", colored "&fPlacar: &a%{_s1}% &7x &c%{_s2}%", colored "", colored "&e▶ Clique para assistir")
+            {_meta}.setLore({_lore})
+            {_item}.setItemMeta({_meta})
+            {_inv}.setItem({_slot}, {_item})
+            set {-bridge::menu::%{_p}'s uuid%::slots::%{_slot}%} to {_inst}
+            add 1 to {_shown}
+            add 1 to {_slot}
+            if {_slot} is 17:
+                set {_slot} to 19
+            else if {_slot} is 26:
+                set {_slot} to 28
+            else if {_slot} is 35:
+                set {_slot} to 37
+            else if {_slot} >= 44:
+                exit loop
+    if {_shown} is 0:
+        set {_empty} to new BridgeSpecItem(BridgeSpecMaterial.BARRIER, 1)
+        set {_emeta} to {_empty}.getItemMeta()
+        {_emeta}.setDisplayName(colored "&cNenhuma partida em andamento")
+        {_emeta}.setLore(BridgeSpecArrays.asList(colored "&7Quando houver partidas ativas, elas aparecerão aqui."))
+        {_empty}.setItemMeta({_emeta})
+        {_inv}.setItem(22, {_empty})
+    {_p}.openInventory({_inv})
+
+command /spec [<text>]:
+    aliases: /espectar, /assistir
+    executable by: players
+    trigger:
+        set {_u} to player's uuid
+        if arg-1 is not set:
+            bridge_openSpecMenu(player)
+            stop
+        if arg-1 is "sair" or "leave" or "off":
+            if {bridge::player::%{_u}%::state} is "SPECTATING":
+                bridge_specLeave(player, true)
+            else:
+                send "%{bridge::config::erro}% &cVocê não está no modo espectador." to player
+            stop
+        set {_target} to BridgeSpecBukkit.getPlayerExact(arg-1)
+        if {_target} is not set:
+            send "%{bridge::config::erro}% &cJogador não encontrado online." to player
+            stop
+        set {_tu} to {_target}'s uuid
+        if {bridge::player::%{_tu}%::state} is not "INGAME":
+            send "%{bridge::config::erro}% &c%name of {_target}% não está em uma partida." to player
+            stop
+        set {_inst} to {bridge::player::%{_tu}%::instance}
+        if {_inst} is not set:
+            send "%{bridge::config::erro}% &cPartida de %name of {_target}% indisponível." to player
+            stop
+        bridge_specJoin(player, {_inst})
+
+on join:
+    loop all players:
+        if {bridge::player::%loop-player's uuid%::state} is "SPECTATING":
+            if loop-player is not player:
+                player.hidePlayer(loop-player)
+
+on pickup:
+    if {bridge::player::%player's uuid%::state} is "SPECTATING":
+        cancel event
+
+on drop:
+    if {bridge::player::%player's uuid%::state} is "SPECTATING":
+        cancel event
+
+on damage:
+    if attacker is player:
+        if {bridge::player::%attacker's uuid%::state} is "SPECTATING":
+            cancel event
+    if victim is player:
+        if {bridge::player::%victim's uuid%::state} is "SPECTATING":
+            cancel event
+
+on right click:
+    if {bridge::player::%player's uuid%::state} is "SPECTATING":
+        cancel event
+
+on load:
+    set {bridge::tab::custom::spec::1::*} to "@players" and "sair"
+    send "[Bridge] Espectador (/spec) carregado." to console
+
+on unload:
+    delete {bridge::tab::custom::spec::*}

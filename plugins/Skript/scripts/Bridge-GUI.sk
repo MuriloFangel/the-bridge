@@ -1,5 +1,5 @@
 # ================================================================
-# THE BRIDGE - MENU GUI DE SELEÇÃO DE ARENAS (ETAPA 2.3 - FIX)
+# THE BRIDGE - MENU GUI DE SELEÇÃO DE ARENAS (1v1 / 2v2 / PAGINAÇÃO)
 # ================================================================
 
 import:
@@ -12,38 +12,95 @@ command /arenas:
     aliases: /menu, /playmenu
     executable by: players
     trigger:
-        bridge_openArenaMenu(player)
+        bridge_openArenaMenu(player, 1)
 
-function bridge_openArenaMenu(p: player):
-    set {_inv} to Bukkit.createInventory(null, 27, colored "&8The Bridge - Seleção de Arenas")
+function bridge_openArenaMenu(p: player, page: number = 1):
+    set {_page} to floor({_page})
+    if {_page} < 1:
+        set {_page} to 1
+    set {_total} to size of {bridge::arenas::*}
+    set {_perPage} to 28
+    set {_maxPages} to ceil({_total} / {_perPage})
+    if {_maxPages} < 1:
+        set {_maxPages} to 1
+    if {_page} > {_maxPages}:
+        set {_page} to {_maxPages}
 
+    set {_inv} to Bukkit.createInventory(null, 54, colored "&8The Bridge - Arenas (%{_page}%/%{_maxPages}%)")
     bridge_menuBind({_p}, {_inv}, "ARENAS")
+    set {-bridge::menu::%{_p}'s uuid%::page} to {_page}
+
+    set {_startIdx} to (({_page} - 1) * {_perPage}) + 1
+    set {_endIdx} to {_startIdx} + {_perPage} - 1
     set {_slot} to 10
+    set {_idx} to 0
+
     loop {bridge::arenas::*}:
-        set {_arena} to loop-value
-        set {_freeCount} to 0
-        
-        loop {bridge::arena::%{_arena}%::instances::*}:
-            if {bridge::instances::free::*} contains loop-value-2:
-                add 1 to {_freeCount}
+        add 1 to {_idx}
+        if {_idx} >= {_startIdx}:
+            if {_idx} <= {_endIdx}:
+                set {_arena} to loop-value
+                set {_freeCount} to 0
+                loop {bridge::arena::%{_arena}%::instances::*}:
+                    if {bridge::instances::free::*} contains loop-value-2:
+                        add 1 to {_freeCount}
+                set {_q1} to bridge_queueCount({_arena}, "1v1")
+                set {_q2} to bridge_queueCount({_arena}, "2v2")
+                set {_item} to new ItemStack(Material.STAINED_CLAY, 1, 5)
+                set {_meta} to {_item}.getItemMeta()
+                {_meta}.setDisplayName(colored "&a&lArena %{_arena}%")
+                set {_lore} to Arrays.asList(colored "&fInstâncias Livres: &a%{_freeCount}%", colored "&fFila 1v1: &e%{_q1}%/2 &8| &fFila 2v2: &b%{_q2}%/4", colored "", colored "&e▶ Clique Esquerdo: &fEntrar 1v1", colored "&b▶ Clique Direito: &fEntrar 2v2")
+                {_meta}.setLore({_lore})
+                {_item}.setItemMeta({_meta})
+                {_inv}.setItem({_slot}, {_item})
+                set {-bridge::menu::%{_p}'s uuid%::slots::%{_slot}%} to {_arena}
+                add 1 to {_slot}
+                if {_slot} is 17:
+                    set {_slot} to 19
+                else if {_slot} is 26:
+                    set {_slot} to 28
+                else if {_slot} is 35:
+                    set {_slot} to 37
 
-        set {_queueCount} to size of {bridge::queue::%{_arena}%::*}
+    # Botões de ação rápida no rodapé
+    set {_r1} to new ItemStack(Material.IRON_SWORD, 1)
+    set {_r1m} to {_r1}.getItemMeta()
+    {_r1m}.setDisplayName(colored "&e&lMapa Aleatório (1v1)")
+    {_r1m}.setLore(Arrays.asList(colored "&7Aproveita fila aberta ou sorteia uma arena."))
+    {_r1}.setItemMeta({_r1m})
+    {_inv}.setItem(48, {_r1})
+    set {-bridge::menu::%{_p}'s uuid%::slots::48} to "__RANDOM_1V1__"
 
-        # Item de representação da Arena
-        set {_item} to new ItemStack(Material.STAINED_CLAY, 1, 5) # Argila Verde
-        set {_meta} to {_item}.getItemMeta()
-        {_meta}.setDisplayName(colored "&a&lArena %{_arena}%")
-        
-        set {_lore} to Arrays.asList(colored "&7Clique para procurar uma partida nesta arena.", colored "", colored "&fInstâncias Livres: &a%{_freeCount}%", colored "&fNa fila: &e%{_queueCount}%", colored "", colored "&e▶ Entrar na fila")
-        
-        {_meta}.setLore({_lore})
-        {_item}.setItemMeta({_meta})
+    set {_sp} to new ItemStack(Material.EYE_OF_ENDER, 1)
+    set {_spm} to {_sp}.getItemMeta()
+    {_spm}.setDisplayName(colored "&b&lAssistir Partidas (/spec)")
+    {_spm}.setLore(Arrays.asList(colored "&7Veja todas as partidas em andamento."))
+    {_sp}.setItemMeta({_spm})
+    {_inv}.setItem(49, {_sp})
+    set {-bridge::menu::%{_p}'s uuid%::slots::49} to "__OPEN_SPEC__"
 
-        {_inv}.setItem({_slot}, {_item})
-        set {-bridge::menu::%{_p}'s uuid%::slots::%{_slot}%} to {_arena}
-        add 1 to {_slot}
-        if {_slot} is 17:
-            exit loop
+    set {_r2} to new ItemStack(Material.DIAMOND_SWORD, 1)
+    set {_r2m} to {_r2}.getItemMeta()
+    {_r2m}.setDisplayName(colored "&b&lMapa Aleatório (2v2)")
+    {_r2m}.setLore(Arrays.asList(colored "&7Solo ou party de até 4 integrantes."))
+    {_r2}.setItemMeta({_r2m})
+    {_inv}.setItem(50, {_r2})
+    set {-bridge::menu::%{_p}'s uuid%::slots::50} to "__RANDOM_2V2__"
+
+    if {_page} > 1:
+        set {_prev} to new ItemStack(Material.ARROW, 1)
+        set {_pm} to {_prev}.getItemMeta()
+        {_pm}.setDisplayName(colored "&e◀ Página Anterior")
+        {_prev}.setItemMeta({_pm})
+        {_inv}.setItem(45, {_prev})
+        set {-bridge::menu::%{_p}'s uuid%::slots::45} to "__PREV_PAGE__"
+
+    if {_page} < {_maxPages}:
+        set {_next} to new ItemStack(Material.ARROW, 1)
+        set {_nm} to {_next}.getItemMeta()
+        {_nm}.setDisplayName(colored "&ePróxima Página ▶")
+        {_next}.setItemMeta({_nm})
+        {_inv}.setItem(53, {_next})
+        set {-bridge::menu::%{_p}'s uuid%::slots::53} to "__NEXT_PAGE__"
 
     {_p}.openInventory({_inv})
-

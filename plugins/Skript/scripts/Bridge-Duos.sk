@@ -1,6 +1,4 @@
-# Bridge-Corrects-Delivery: TB-20261105T174155Z-D97038FC
-# THE BRIDGE - 2v2 DE SOLOS / PREPARAÇÃO DE SESSÃO POR LISTAS
-# Não integra parties; /jogar continua no caminho 1v1 do Core.
+# THE BRIDGE - 2v2 (SOLOS E PARTIES) + PREPARAÇÃO DE SESSÃO POR LISTAS
 # /l e quit invalidam a entrada pelo estado/ticket; não reutilizar espera antiga.
 
 import:
@@ -16,6 +14,27 @@ function bridge_duosPlayer(u: text) :: object:
             if {_p}.isOnline() is true:
                 return {_p}
     stop
+
+# Resolve mapa específico ou aleatório (aproveita espera compatível existente ou sorteia arena pronta).
+function bridge_pickArena(requested: text, mode: text) :: text:
+    if {_requested} is set:
+        if {_requested} is not "":
+            if {_requested} is not "aleatorio":
+                if {_requested} is not "random":
+                    return {_requested}
+    delete {_ready::*}
+    delete {_waiting::*}
+    loop {bridge::arenas::*}:
+        set {_a} to loop-value
+        if {-bridge::setup::%{_a}%::active} is not true:
+            add {_a} to {_ready::*}
+            if bridge_queueCount({_a}, {_mode}) > 0:
+                add {_a} to {_waiting::*}
+    if size of {_waiting::*} > 0:
+        return random element out of {_waiting::*}
+    if size of {_ready::*} > 0:
+        return random element out of {_ready::*}
+    return ""
 
 function bridge_duosWaiting(u: text, arena: text) :: boolean:
     set {_p} to bridge_duosPlayer({_u})
@@ -37,6 +56,7 @@ function bridge_duosWaiting(u: text, arena: text) :: boolean:
 function bridge_duosForget(arena: text, u: text):
     remove {_u} from {bridge::duos_queue::%{_arena}%::members::*}
     delete {bridge::duos_queue::%{_arena}%::tickets::%{_u}%}
+    delete {bridge::duos_queue::%{_arena}%::group::%{_u}%}
 
 function bridge_duosPrune(arena: text):
     set {_members::*} to {bridge::duos_queue::%{_arena}%::members::*}
@@ -45,8 +65,8 @@ function bridge_duosPrune(arena: text):
             bridge_duosForget({_arena}, loop-value)
 
 # Contrato interno: ArrayLists Bukkit Player, sem waits e sem iniciar a rodada.
-# Retorna instância comprometida ou texto vazio, sem cobrar abandono em falha.
-function bridge_prepareTeamLists(side1: object, side2: object, arena: text) :: text:
+# requireDuosQueue = true para fila /jogar2v2; false para party split / party vs party / party de 4.
+function bridge_prepareTeamLists(side1: object, side2: object, arena: text, requireDuosQueue: boolean = true) :: text:
     if {bridge::config::lobby} is not set:
         return ""
     if {bridge::arenas::*} does not contain {_arena}:
@@ -74,8 +94,12 @@ function bridge_prepareTeamLists(side1: object, side2: object, arena: text) :: t
             if {_seen::%{_u}%} is true:
                 return ""
             set {_seen::%{_u}%} to true
-            if bridge_duosWaiting({_u}, {_arena}) is not true:
-                return ""
+            if {_requireDuosQueue} is true:
+                if bridge_duosWaiting({_u}, {_arena}) is not true:
+                    return ""
+            else:
+                if {bridge::player::%{_u}%::state} is set:
+                    return ""
             add {_member} to {_teams::%{_t}%::*}
     set {_inst} to bridge_findFreeInstance({_arena})
     if {_inst} is "":
@@ -93,8 +117,12 @@ function bridge_prepareTeamLists(side1: object, side2: object, arena: text) :: t
         loop {_teams::%{_t}%::*}:
             set {_member} to loop-value-2
             set {_u} to {_member}'s uuid
-            if bridge_duosWaiting({_u}, {_arena}) is not true:
-                return ""
+            if {_requireDuosQueue} is true:
+                if bridge_duosWaiting({_u}, {_arena}) is not true:
+                    return ""
+            else:
+                if {bridge::player::%{_u}%::state} is set:
+                    return ""
     remove {_inst} from {bridge::instances::free::*}
     set {bridge::instance::%{_inst}%::state} to "STARTING"
     if {bridge::core::active_instances::*} does not contain {_inst}:
@@ -122,6 +150,8 @@ function bridge_prepareTeamLists(side1: object, side2: object, arena: text) :: t
     delete {bridge::instance::%{_inst}%::resume_active}
     delete {bridge::instance::%{_inst}%::golden_goal}
     delete {bridge::instance::%{_inst}%::golden_goal_voted}
+    delete {bridge::instance::%{_inst}%::crisis_redistributed}
+    delete {bridge::instance::%{_inst}%::crisis_resolved_no_redist}
     delete {bridge::instance::%{_inst}%::pauses::*}
     delete {bridge::instance::%{_inst}%::voting::*}
     delete {bridge::instance::%{_inst}%::members::*}
@@ -152,8 +182,22 @@ function bridge_prepareTeamLists(side1: object, side2: object, arena: text) :: t
             set {bridge::instance::%{_inst}%::members::%{_u}%::present} to true
             set {bridge::instance::%{_inst}%::members::%{_u}%::match_kills} to 0
             set {bridge::instance::%{_inst}%::members::%{_u}%::match_goals} to 0
-    bridge_chatInstance({_inst}, "&a2v2 encontrado! Dois integrantes por lado. &7Kits e cages serão preparados pela rodada.")
+    set {_s1n} to size of {_teams::1::*}
+    set {_s2n} to size of {_teams::2::*}
+    bridge_chatInstance({_inst}, "&aPartida encontrada (&f%{_s1n}%v%{_s2n}%&a) em &f%{_arena}%&a! &7Preparando kits e cages...")
     return {_inst}
+
+# Inicia partida a partir de duas listas de jogadores e abre votação de Equilíbrio Inicial se diferença >= 2.
+function bridge_launchTeamMatch(side1: object, side2: object, arena: text, requireDuosQueue: boolean = false) :: boolean:
+    set {_inst} to bridge_prepareTeamLists({_side1}, {_side2}, {_arena}, {_requireDuosQueue})
+    if {_inst} is "":
+        return false
+    set {_n1} to {_side1}.size()
+    set {_n2} to {_side2}.size()
+    if abs({_n1} - {_n2}) >= 2:
+        bridge_startVote({_inst}, "EQUILIBRIO", 30)
+    bridge_startRound({_inst})
+    return true
 
 function bridge_duosTryStart(arena: text):
     if {-bridge::duos_busy::%{_arena}%} is true:
@@ -164,34 +208,107 @@ function bridge_duosTryStart(arena: text):
             stop
     set {-bridge::duos_busy::%{_arena}%} to true
     bridge_duosPrune({_arena})
-    set {_players} to new BridgeDuosList()
+
+    # Agrupa entradas válidas da fila por grupo (party ou solo).
+    delete {_groupOrder::*}
     loop {bridge::duos_queue::%{_arena}%::members::*}:
-        set {_p} to bridge_duosPlayer(loop-value)
+        set {_u} to loop-value
+        set {_p} to bridge_duosPlayer({_u})
         if {_p} is set:
-            {_players}.add({_p})
-        if {_players}.size() is 4:
-            exit loop
-    if {_players}.size() is not 4:
-        delete {-bridge::duos_busy::%{_arena}%}
-        stop
-    # Sorteio explícito sem reposição; ordem de chegada não define os lados.
+            set {_g} to {bridge::duos_queue::%{_arena}%::group::%{_u}%}
+            if {_g} is not set:
+                set {_g} to "solo:%{_u}%"
+            if {_groupSeen::%{_g}%} is not true:
+                set {_groupSeen::%{_g}%} to true
+                add {_g} to {_groupOrder::*}
+            add {_p} to {_groupMembers::%{_g}%::*}
+
+    # Seleciona combinação que some exatamente 4 jogadores respeitando atomicidade de parties:
+    # (3+1), (2+2), (2+1+1) ou (1+1+1+1).
+    set {_g3} to new BridgeDuosList()
+    set {_g2} to new BridgeDuosList()
+    set {_g1} to new BridgeDuosList()
+    loop {_groupOrder::*}:
+        set {_g} to loop-value
+        set {_sz} to size of {_groupMembers::%{_g}%::*}
+        if {_sz} is 3:
+            {_g3}.add({_g})
+        else if {_sz} is 2:
+            {_g2}.add({_g})
+        else if {_sz} is 1:
+            {_g1}.add({_g})
+
     set {_side1} to new BridgeDuosList()
     set {_side2} to new BridgeDuosList()
-    loop 4 times:
-        set {_lastIndex} to {_players}.size() - 1
-        set {_pickIndex} to random integer between 0 and {_lastIndex}
-        set {_picked} to {_players}.get({_pickIndex})
-        # Remove pelo objeto Player, não pelo overload numérico remove(int).
-        set {_removed} to {_players}.remove({_picked})
-        if {_removed} is not true:
-            delete {-bridge::duos_busy::%{_arena}%}
-            send "[Bridge] ERRO: sorteio 2v2 sem remoção; nenhuma sessão foi reservada." to console
-            stop
-        if loop-value <= 2:
-            {_side1}.add({_picked})
-        else:
-            {_side2}.add({_picked})
-    set {_inst} to bridge_prepareTeamLists({_side1}, {_side2}, {_arena})
+    set {_matched} to false
+
+    # Caso 1: Party de 3 + 1 solo -> sorteia 1 da party para jogar com o solo, outros 2 ficam juntos.
+    if {_g3}.size() >= 1:
+        if {_g1}.size() >= 1:
+            set {_p3g} to {_g3}.get(0)
+            set {_s1g} to {_g1}.get(0)
+            set {_p3pool} to new BridgeDuosList()
+            loop {_groupMembers::%{_p3g}%::*}:
+                {_p3pool}.add(loop-value)
+            set {_pickIdx} to random integer between 0 and 2
+            set {_moved} to {_p3pool}.get({_pickIdx})
+            {_p3pool}.remove({_moved})
+            {_side1}.add({_p3pool}.get(0))
+            {_side1}.add({_p3pool}.get(1))
+            {_side2}.add({_moved})
+            {_side2}.add(first element of {_groupMembers::%{_s1g}%::*})
+            set {_matched} to true
+
+    # Caso 2: Party de 2 + Party de 2 -> cada dupla fica junta.
+    if {_matched} is false:
+        if {_g2}.size() >= 2:
+            set {_a} to {_g2}.get(0)
+            set {_b} to {_g2}.get(1)
+            loop {_groupMembers::%{_a}%::*}:
+                {_side1}.add(loop-value)
+            loop {_groupMembers::%{_b}%::*}:
+                {_side2}.add(loop-value)
+            set {_matched} to true
+
+    # Caso 3: Party de 2 + 2 solos -> dupla junta vs 2 solos.
+    if {_matched} is false:
+        if {_g2}.size() >= 1:
+            if {_g1}.size() >= 2:
+                set {_a} to {_g2}.get(0)
+                set {_s1k} to {_g1}.get(0)
+                set {_s2k} to {_g1}.get(1)
+                loop {_groupMembers::%{_a}%::*}:
+                    {_side1}.add(loop-value)
+                {_side2}.add(first element of {_groupMembers::%{_s1k}%::*})
+                {_side2}.add(first element of {_groupMembers::%{_s2k}%::*})
+                set {_matched} to true
+
+    # Caso 4: 4 solos -> sorteio explícito sem reposição.
+    if {_matched} is false:
+        if {_g1}.size() >= 4:
+            set {_players} to new BridgeDuosList()
+            loop 4 times:
+                set {_gKey} to {_g1}.get(loop-value - 1)
+                {_players}.add(first element of {_groupMembers::%{_gKey}%::*})
+            loop 4 times:
+                set {_lastIndex} to {_players}.size() - 1
+                set {_pickIndex} to random integer between 0 and {_lastIndex}
+                set {_picked} to {_players}.get({_pickIndex})
+                set {_removed} to {_players}.remove({_picked})
+                if {_removed} is not true:
+                    delete {-bridge::duos_busy::%{_arena}%}
+                    stop
+                if loop-value <= 2:
+                    {_side1}.add({_picked})
+                else:
+                    {_side2}.add({_picked})
+            set {_matched} to true
+
+    if {_matched} is false:
+        delete {-bridge::duos_busy::%{_arena}%}
+        stop
+
+    set {_inst} to bridge_prepareTeamLists({_side1}, {_side2}, {_arena}, true)
     if {_inst} is "":
         set {-bridge::duos_retry::%{_arena}%} to (unix timestamp of now) + 10
         send "[Bridge] 2v2 %{_arena}%: preparação recusada; entradas válidas preservadas. Nova tentativa em até 10s." to console
@@ -199,28 +316,25 @@ function bridge_duosTryStart(arena: text):
         stop
     delete {-bridge::duos_retry::%{_arena}%}
     delete {-bridge::duos_busy::%{_arena}%}
-    # A rodada existente continua responsável por kit, contagem e liberação.
     bridge_startRound({_inst})
 
 command /jogar2v2 [<text>]:
     executable by: players
     trigger:
         if arg-1 is "ajuda":
-            send "%{bridge::config::prefix}% &f/jogar2v2 [arena] &7- fila de solos, precisa de quatro jogadores." to player
-            send "&7Use /l para sair. Party não é puxada: integração coletiva é outra entrega." to player
+            send "%{bridge::config::prefix}% &f/jogar2v2 [arena|aleatorio] &7- fila 2v2 (solo ou party de até 4)." to player
+            send "&7Use /l para sair. Para parties maiores, use &f/party split &7ou &f/party duelar <líder>&7." to player
             stop
         set {_u} to player's uuid
         if {bridge::player::%{_u}%::state} is set:
-            send "%{bridge::config::erro}% &cVocê já está em fila ou partida. Use /l antes de trocar." to player
+            send "%{bridge::config::erro}% &cVocê já está em fila, partida ou espectando. Use /l antes de trocar." to player
             stop
         if {bridge::config::lobby} is not set:
             send "%{bridge::config::erro}% &cLobby não configurado." to player
             stop
-        set {_arena} to arg-1
-        if {_arena} is not set:
-            set {_arena} to first element of {bridge::arenas::*}
-        if {_arena} is not set:
-            send "%{bridge::config::erro}% &cNenhuma arena cadastrada." to player
+        set {_arena} to bridge_pickArena(arg-1, "2v2")
+        if {_arena} is "":
+            send "%{bridge::config::erro}% &cNenhuma arena pronta disponível." to player
             stop
         if {bridge::arenas::*} does not contain {_arena}:
             send "%{bridge::config::erro}% &cArena não cadastrada." to player
@@ -228,6 +342,66 @@ command /jogar2v2 [<text>]:
         if {-bridge::setup::%{_arena}%::active} is true:
             send "%{bridge::config::erro}% &cAguarde o cadastro da arena terminar." to player
             stop
+
+        # Integração com Party: só líder puxa o grupo; todos online devem estar livres.
+        set {_pid} to bridge_partyId({_u})
+        if {_pid} is not "":
+            if bridge_partyLeader({_pid}, {_u}) is not true:
+                send "%{bridge::config::erro}% &cVocê está em uma party. Somente um líder pode puxar a party para a fila." to player
+                stop
+            if bridge_partyBlocked({_pid}, player) is true:
+                stop
+            delete {_online::*}
+            loop {bridge::party::%{_pid}%::members::*}:
+                set {_mp} to bridge_partyPlayer(loop-value)
+                if {_mp} is set:
+                    if {bridge::player::%{_mp}'s uuid%::state} is set:
+                        send "%{bridge::config::erro}% &c%name of {_mp}% já está em fila, partida ou espectando. A party não entrou na fila." to player
+                        stop
+                    add {_mp} to {_online::*}
+            set {_cnt} to size of {_online::*}
+            if {_cnt} >= 5:
+                send "%{bridge::config::erro}% &cSua party tem %{_cnt}% integrantes online (máximo 4 no 2v2). Use &f/party split &cou &f/party duelar <líder>&c." to player
+                stop
+            if {_cnt} is 4:
+                # Party de 4 divide imediatamente em 2v2 embaralhado.
+                set {_pool} to new BridgeDuosList()
+                loop {_online::*}:
+                    {_pool}.add(loop-value)
+                set {_s1} to new BridgeDuosList()
+                set {_s2} to new BridgeDuosList()
+                loop 4 times:
+                    set {_idx} to random integer between 0 and ({_pool}.size() - 1)
+                    set {_pk} to {_pool}.get({_idx})
+                    {_pool}.remove({_pk})
+                    if loop-value <= 2:
+                        {_s1}.add({_pk})
+                    else:
+                        {_s2}.add({_pk})
+                if bridge_launchTeamMatch({_s1}, {_s2}, {_arena}, false) is not true:
+                    send "%{bridge::config::erro}% &cNão foi possível iniciar o 2v2 da party em %{_arena}%." to player
+                stop
+            if {_cnt} >= 2:
+                bridge_duosPrune({_arena})
+                set {_groupKey} to "party:%{_pid}%:%BridgeDuosUUID.randomUUID().toString()%"
+                loop {_online::*}:
+                    set {_mp} to loop-value
+                    set {_mu} to {_mp}'s uuid
+                    bridge_duosForget({_arena}, {_mu})
+                    set {_ticket} to BridgeDuosUUID.randomUUID().toString()
+                    set {bridge::player::%{_mu}%::state} to "QUEUE"
+                    set {bridge::player::%{_mu}%::queue_arena} to {_arena}
+                    set {bridge::player::%{_mu}%::queue_mode} to "2v2"
+                    set {bridge::player::%{_mu}%::queue_ticket} to {_ticket}
+                    set {bridge::duos_queue::%{_arena}%::tickets::%{_mu}%} to {_ticket}
+                    set {bridge::duos_queue::%{_arena}%::group::%{_mu}%} to {_groupKey}
+                    add {_mu} to {bridge::duos_queue::%{_arena}%::members::*}
+                bridge_partyChat({_pid}, "&aParty colocada na fila 2v2 em &f%{_arena}% &7(%{_cnt}% integrante(s)). Use &f/l &7para sair.")
+                bridge_queueJoined(player, {_arena}, "2v2")
+                bridge_duosTryStart({_arena})
+                stop
+
+        # Entrada solo (ou party de 1 pessoa).
         bridge_duosPrune({_arena})
         bridge_duosForget({_arena}, {_u})
         set {_ticket} to BridgeDuosUUID.randomUUID().toString()
@@ -236,6 +410,7 @@ command /jogar2v2 [<text>]:
         set {bridge::player::%{_u}%::queue_mode} to "2v2"
         set {bridge::player::%{_u}%::queue_ticket} to {_ticket}
         set {bridge::duos_queue::%{_arena}%::tickets::%{_u}%} to {_ticket}
+        set {bridge::duos_queue::%{_arena}%::group::%{_u}%} to "solo:%{_u}%"
         add {_u} to {bridge::duos_queue::%{_arena}%::members::*}
         bridge_queueJoined(player, {_arena}, "2v2")
         if {bridge::return::%{_u}%::instance} is set:
@@ -245,18 +420,15 @@ command /jogar2v2 [<text>]:
 on load:
     delete {-bridge::duos_busy::*}
     delete {-bridge::duos_retry::*}
-    set {bridge::tab::custom::jogar2v2::1::*} to "@arenas" and "ajuda"
-    # Não inicia partida durante carregamento; apenas remove esperas inválidas.
+    set {bridge::tab::custom::jogar2v2::1::*} to "@arenas", "aleatorio" and "ajuda"
     loop {bridge::arenas::*}:
         bridge_duosPrune(loop-value)
-    send "[Bridge] 2v2 de solos disponível por /jogar2v2. Carregamento não homologa gameplay." to console
+    send "[Bridge] 2v2 (solos e parties) disponível por /jogar2v2." to console
 
 on unload:
     delete {bridge::tab::custom::jogar2v2::*}
     delete {-bridge::duos_busy::*}
 
-# Remove registros invalidados por /l e quit sem alterar esses comandos/eventos.
-# O ticket impede reaproveitar uma entrada de vida de fila anterior.
 every 1 second:
     loop {bridge::arenas::*}:
         bridge_duosPrune(loop-value)

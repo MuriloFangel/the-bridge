@@ -920,6 +920,13 @@ function bridge_configApply(actor: object, arena: text, prop: text, value: numbe
 function bridge_menuAction(p: player, slot: integer, click: text):
     set {_u} to {_p}'s uuid
     set {_kind} to {-bridge::menu::%{_u}%::kind}
+    if {_kind} is "SPEC_LIST":
+        set {_inst} to {-bridge::menu::%{_u}%::slots::%{_slot}%}
+        if {_inst} is not set:
+            stop
+        close {_p}'s inventory
+        bridge_specJoin({_p}, {_inst})
+        stop
     if {_kind} is not "ARENAS":
         if {_p}.hasPermission("bridge.admin") is false:
             send "%{bridge::config::erro}% &cVocê não tem permissão para este editor." to {_p}
@@ -928,12 +935,39 @@ function bridge_menuAction(p: player, slot: integer, click: text):
         set {_target} to {-bridge::menu::%{_u}%::slots::%{_slot}%}
         if {_target} is not set:
             stop
+        if {_kind} is "ARENAS":
+            if {_target} is "__RANDOM_1V1__":
+                close {_p}'s inventory
+                make {_p} execute command "/jogar aleatorio"
+                stop
+            if {_target} is "__RANDOM_2V2__":
+                close {_p}'s inventory
+                make {_p} execute command "/jogar2v2 aleatorio"
+                stop
+            if {_target} is "__OPEN_SPEC__":
+                bridge_openSpecMenu({_p})
+                stop
+            if {_target} is "__PREV_PAGE__":
+                set {_pg} to {-bridge::menu::%{_u}%::page}
+                if {_pg} is not set:
+                    set {_pg} to 2
+                bridge_openArenaMenu({_p}, {_pg} - 1)
+                stop
+            if {_target} is "__NEXT_PAGE__":
+                set {_pg} to {-bridge::menu::%{_u}%::page}
+                if {_pg} is not set:
+                    set {_pg} to 1
+                bridge_openArenaMenu({_p}, {_pg} + 1)
+                stop
         if {bridge::arenas::*} does not contain {_target}:
             send "%{bridge::config::erro}% &cEssa arena não está mais cadastrada. Reabra o menu." to {_p}
             stop
         if {_kind} is "ARENAS":
             close {_p}'s inventory
-            make {_p} execute command "/jogar %{_target}%"
+            if {_click} is "RIGHT":
+                make {_p} execute command "/jogar2v2 %{_target}%"
+            else:
+                make {_p} execute command "/jogar %{_target}%"
         else if {_click} is "RIGHT":
             bridge_openEditor({_p}, {_target})
         else:

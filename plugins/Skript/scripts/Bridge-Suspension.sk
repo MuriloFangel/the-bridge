@@ -93,18 +93,24 @@ function bridge_tickPauseControl(inst: text):
     set {_sid} to {bridge::instance::%{_inst}%::match_id}
     if {_sid} is not set:
         stop
-    # Ausência tem precedência sobre pausa solicitada e votação.
+    # Ausência tem precedência sobre pausa solicitada e votação (exceto durante votação de redistribuição).
     if {bridge::instance::%{_inst}%::frozen} is true:
-        if {bridge::instance::%{_inst}%::voting::active} is true:
-            add 1 to {bridge::instance::%{_inst}%::voting::deadline}
-        if {bridge::instance::%{_inst}%::freeze_reason} is "DISCONNECT":
-            if {bridge::instance::%{_inst}%::resume_active} is not true:
-                remove 1 from {bridge::instance::%{_inst}%::freeze_timer}
-                set {_left} to {bridge::instance::%{_inst}%::freeze_timer}
-                # Actionbar renderizada pelo compositor do Core.
-                if {_left} <= 0:
-                    bridge_handleDisconnectTimeout({_inst})
-        stop
+        if {bridge::instance::%{_inst}%::freeze_reason} is "REDISTRIBUICAO":
+            # Mantém congelado enquanto a votação de redistribuição corre até o deadline.
+            if {bridge::instance::%{_inst}%::voting::active} is not true:
+                bridge_resumeMatchSpot({_inst})
+                stop
+        else:
+            if {bridge::instance::%{_inst}%::voting::active} is true:
+                add 1 to {bridge::instance::%{_inst}%::voting::deadline}
+            if {bridge::instance::%{_inst}%::freeze_reason} is "DISCONNECT":
+                if {bridge::instance::%{_inst}%::resume_active} is not true:
+                    remove 1 from {bridge::instance::%{_inst}%::freeze_timer}
+                    set {_left} to {bridge::instance::%{_inst}%::freeze_timer}
+                    # Actionbar renderizada pelo compositor do Core.
+                    if {_left} <= 0:
+                        bridge_handleDisconnectTimeout({_inst})
+            stop
     if {bridge::instance::%{_inst}%::in_pause} is true:
         if {bridge::instance::%{_inst}%::resume_active} is true:
             stop
@@ -372,6 +378,17 @@ function bridge_checkDisconnectState(inst: text, team: integer, dcName: text):
                     send {_msg} to loop-value
             stop
 
+    # Após redistribuição de crise (aprovada ou rejeitada), time não vazio < 50% não congela/vota de novo.
+    if {_onlineCount} > 0:
+        set {_crisisDone} to false
+        if {bridge::instance::%{_inst}%::crisis_redistributed} is true:
+            set {_crisisDone} to true
+        else if {bridge::instance::%{_inst}%::crisis_resolved_no_redist} is true:
+            set {_crisisDone} to true
+        if {_crisisDone} is true:
+            bridge_chatInstance({_inst}, "&e%{_dcName}% saiu. Como a crise de ausência já foi tratada nesta partida e o time não está vazio, o jogo continua sem novo congelamento.")
+            stop
+
     if {bridge::instance::%{_inst}%::frozen} is true:
         set {_msg} to "%{bridge::config::prefix}% &c%{_dcName}% &csaiu durante a espera. O prazo atual continua."
         loop {bridge::instance::%{_inst}%::team::1::players::*}:
@@ -448,11 +465,16 @@ function bridge_handleDisconnectTimeout(inst: text):
         if {_n2} > 0:
             if bridge_absenceSufficient({_inst}) is true:
                 bridge_resumeMatchSpot({_inst})
-            else:
-                # Não decidir redistribuição de times futuros por ordem de loops.
-                if {-bridge::partial_timeout_warned::%{_inst}%} is not {bridge::instance::%{_inst}%::match_id}:
-                    set {-bridge::partial_timeout_warned::%{_inst}%} to {bridge::instance::%{_inst}%::match_id}
-                    send "[Bridge] Timeout parcial em %{_inst}%: exige o fluxo de redistribuição, ainda não implementado. Nenhum vencedor arbitrário foi escolhido." to console
+                stop
+            if {bridge::instance::%{_inst}%::crisis_redistributed} is true:
+                bridge_resumeMatchSpot({_inst})
+                stop
+            if {bridge::instance::%{_inst}%::crisis_resolved_no_redist} is true:
+                bridge_resumeMatchSpot({_inst})
+                stop
+            # Timeout parcial com ambos os times não vazios: abre votação de redistribuição de crise (uma vez).
+            set {bridge::instance::%{_inst}%::freeze_reason} to "REDISTRIBUICAO"
+            bridge_startVote({_inst}, "REDISTRIBUICAO", 30)
             stop
     set {_winner} to 0
     if {_n1} <= 0:

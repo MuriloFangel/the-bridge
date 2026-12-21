@@ -229,13 +229,16 @@ command /jogar [<text>]:
             send "%{bridge::config::erro}% &cO lobby do Bridge ainda não foi definido. Avise a administração." to player
             stop
         if {bridge::player::%{_u}%::state} is set:
-            send "%{bridge::config::erro}% &cVocê já está em uma fila ou partida." to player
+            send "%{bridge::config::erro}% &cVocê já está em uma fila, partida ou espectando. Use /l antes." to player
             stop
-        set {_arena} to arg-1
-        if {_arena} is not set:
-            set {_arena} to first element of {bridge::arenas::*}
-        if {_arena} is not set:
-            send "%{bridge::config::erro}% &cNenhuma arena cadastrada." to player
+        set {_pid} to bridge_partyId({_u})
+        if {_pid} is not "":
+            if bridge_partyCount({_pid}) >= 2:
+                send "%{bridge::config::erro}% &cVocê está em uma party com mais integrantes. Use &f/jogar2v2&c, &f/party split &cou &f/party duelar <líder>&c." to player
+                stop
+        set {_arena} to bridge_pickArena(arg-1, "1v1")
+        if {_arena} is "":
+            send "%{bridge::config::erro}% &cNenhuma arena pronta disponível." to player
             stop
         if {bridge::arenas::*} does not contain {_arena}:
             send "%{bridge::config::erro}% &cArena não encontrada. Consulte as opções em /arenas." to player
@@ -767,6 +770,8 @@ function bridge_endMatch(inst: text, winnerTeam: integer):
     delete {bridge::instance::%{_inst}%::resume_active}
     delete {bridge::instance::%{_inst}%::golden_goal}
     delete {bridge::instance::%{_inst}%::golden_goal_voted}
+    delete {bridge::instance::%{_inst}%::crisis_redistributed}
+    delete {bridge::instance::%{_inst}%::crisis_resolved_no_redist}
     delete {bridge::instance::%{_inst}%::pauses::1}
     delete {bridge::instance::%{_inst}%::pauses::2}
     delete {bridge::instance::%{_inst}%::voting::*}
@@ -774,6 +779,7 @@ function bridge_endMatch(inst: text, winnerTeam: integer):
     delete {bridge::instance::%{_inst}%::team::2::players::*}
     delete {bridge::instance::%{_inst}%::placed_blocks::*}
 
+    bridge_specClearInstance({_inst})
     delete {bridge::instance::%{_inst}%::members::*}
     delete {bridge::instance::%{_inst}%::team::1::initial_size}
     delete {bridge::instance::%{_inst}%::team::2::initial_size}

@@ -4,6 +4,7 @@
 
 import:
     java.util.UUID as BridgePartyUUID
+    java.util.ArrayList as BridgePartyList
     org.bukkit.Bukkit as BridgePartyBukkit
     org.bukkit.Sound as BridgePartySound
 
@@ -542,7 +543,7 @@ function bridge_partyDisconnect(id: text, u: text):
 
 function bridge_partyHelp(p: player):
     send "&8&m--------------------------------" to {_p}
-    send "&d&lPARTY &7- grupos independentes do modo de times" to {_p}
+    send "&d&lPARTY &7- grupos e partidas em equipe" to {_p}
     send "&f/party criar &8| &f/party lista &8| &f/party sair" to {_p}
     send "&f/p &7é alias de /party. &f/party <nick> &7cria se necessário e convida." to {_p}
     send "&f/party convidar <nick> &7- líder; convite de 60s" to {_p}
@@ -551,12 +552,159 @@ function bridge_partyHelp(p: player):
     send "&f/party expulsar <nick> &7- líder; inclusive membro offline" to {_p}
     send "&f/party dissolver &7- líder; encerra o grupo" to {_p}
     send "&f/party divulgar &8| &f/party privada &7- líder" to {_p}
+    send "&f/party split [arena] &7- líder; embaralha a party em 2 times" to {_p}
+    send "&f/party duelar <líder> [arena] &7- líder; party vs party (qualquer tamanho)" to {_p}
+    send "&f/jogar2v2 [arena] &7- líder puxa party de até 4 integrantes para o 2v2" to {_p}
     send "&f/party votarexpulsao <nick> &7- membro comum" to {_p}
     send "&f/party revolucao &7- membro comum; consulta e eleição" to {_p}
-    send "&7Convites/entradas/votos: use os botões atuais no chat." to {_p}
     send "&7Consultas: até 30s, voto definitivo; resultado decidido conclui antes." to {_p}
-    send "&7Durante consulta: só ajuda, lista e voto; sem alterações da party." to {_p}
-    send "&7Esta versão não puxa integrantes para fila/partida." to {_p}
+
+function bridge_partySplit(p: player, arenaArg: text):
+    set {_u} to {_p}'s uuid
+    set {_id} to bridge_partyId({_u})
+    if {_id} is "":
+        send "&8[&dParty&8] &cVocê não está em uma party." to {_p}
+        stop
+    if bridge_partyLeader({_id}, {_u}) is not true:
+        send "&8[&dParty&8] &cSomente líderes podem iniciar um split da party." to {_p}
+        stop
+    if bridge_partyBlocked({_id}, {_p}) is true:
+        stop
+    set {_arena} to bridge_pickArena({_arenaArg}, "2v2")
+    if {_arena} is "":
+        send "&8[&dParty&8] &cNenhuma arena pronta disponível." to {_p}
+        stop
+    if {bridge::arenas::*} does not contain {_arena}:
+        send "&8[&dParty&8] &cArena não cadastrada." to {_p}
+        stop
+    set {_pool} to new BridgePartyList()
+    loop {bridge::party::%{_id}%::members::*}:
+        set {_mp} to bridge_partyPlayer(loop-value)
+        if {_mp} is set:
+            if {bridge::player::%{_mp}'s uuid%::state} is set:
+                send "&8[&dParty&8] &c%name of {_mp}% já está em fila, partida ou espectando." to {_p}
+                stop
+            {_pool}.add({_mp})
+    set {_total} to {_pool}.size()
+    if {_total} < 2:
+        send "&8[&dParty&8] &cO split precisa de pelo menos 2 integrantes online." to {_p}
+        stop
+    set {_s1} to new BridgePartyList()
+    set {_s2} to new BridgePartyList()
+    set {_half} to floor({_total} / 2)
+    loop {_total} times:
+        set {_idx} to random integer between 0 and ({_pool}.size() - 1)
+        set {_pk} to {_pool}.get({_idx})
+        {_pool}.remove({_pk})
+        if loop-value <= {_half}:
+            {_s1}.add({_pk})
+        else:
+            {_s2}.add({_pk})
+    if bridge_launchTeamMatch({_s1}, {_s2}, {_arena}, false) is not true:
+        send "&8[&dParty&8] &cNão foi possível iniciar o split em %{_arena}%." to {_p}
+        stop
+    bridge_partyChat({_id}, "&aSplit iniciado em &f%{_arena}% &7(%{_s1}.size()%v%{_s2}.size()%)!")
+
+function bridge_partyDuelInvite(p: player, targetNick: text, arenaArg: text):
+    set {_u} to {_p}'s uuid
+    set {_id} to bridge_partyId({_u})
+    if {_id} is "":
+        send "&8[&dParty&8] &cVocê precisa estar em uma party para duelar outra party." to {_p}
+        stop
+    if bridge_partyLeader({_id}, {_u}) is not true:
+        send "&8[&dParty&8] &cSomente líderes podem enviar desafios de party vs party." to {_p}
+        stop
+    if bridge_partyBlocked({_id}, {_p}) is true:
+        stop
+    if {_targetNick} is not set:
+        send "&8[&dParty&8] &eUse: &f/party duelar <líder> [arena]" to {_p}
+        stop
+    set {_target} to BridgePartyBukkit.getPlayerExact({_targetNick})
+    if {_target} is not set:
+        send "&8[&dParty&8] &cJogador não encontrado online." to {_p}
+        stop
+    set {_tu} to {_target}'s uuid
+    set {_tid} to bridge_partyId({_tu})
+    if {_tid} is "":
+        send "&8[&dParty&8] &c%name of {_target}% não está em uma party." to {_p}
+        stop
+    if {_tid} is {_id}:
+        send "&8[&dParty&8] &cEssa é a sua própria party. Use &f/party split &cpara jogar entre si." to {_p}
+        stop
+    if bridge_partyLeader({_tid}, {_tu}) is not true:
+        send "&8[&dParty&8] &cDesafie um líder da outra party." to {_p}
+        stop
+    set {_arena} to bridge_pickArena({_arenaArg}, "2v2")
+    if {_arena} is "":
+        send "&8[&dParty&8] &cNenhuma arena pronta disponível." to {_p}
+        stop
+    if {bridge::arenas::*} does not contain {_arena}:
+        send "&8[&dParty&8] &cArena não cadastrada." to {_p}
+        stop
+    set {_token} to BridgePartyUUID.randomUUID().toString()
+    set {bridge::party_duels::%{_tid}%::%{_id}%::token} to {_token}
+    set {bridge::party_duels::%{_tid}%::%{_id}%::arena} to {_arena}
+    set {bridge::party_duels::%{_tid}%::%{_id}%::deadline} to (unix timestamp of now) + 60
+    set {_c1} to bridge_partyCount({_id})
+    set {_c2} to bridge_partyCount({_tid})
+    bridge_partyChat({_id}, "&eDesafio Party vs Party enviado para a party de &f%name of {_target}% &7(%{_c1}%v%{_c2}% em %{_arena}% | 60s).")
+    bridge_partyChat({_tid}, "&eA party de &f%name of {_p}% &edesafiou sua party (&f%{_c1}%v%{_c2}%&e em &f%{_arena}%&e | 60s)!")
+    loop {bridge::party::%{_tid}%::leaders::*}:
+        set {_lp} to bridge_partyPlayer(loop-value)
+        if {_lp} is set:
+            execute console command "tellraw %name of {_lp}% {""text"":""[ACEITAR PARTY VS PARTY]"",""color"":""green"",""bold"":true,""clickEvent"":{""action"":""run_command"",""value"":""/party aceitarduelo %{_id}% %{_token}%""}}"
+
+function bridge_partyDuelAccept(p: player, fromId: text, token: text):
+    set {_u} to {_p}'s uuid
+    set {_tid} to bridge_partyId({_u})
+    if {_tid} is "":
+        send "&8[&dParty&8] &cVocê não está em uma party." to {_p}
+        stop
+    if bridge_partyLeader({_tid}, {_u}) is not true:
+        send "&8[&dParty&8] &cSomente líderes podem aceitar desafios de party." to {_p}
+        stop
+    if bridge_partyBlocked({_tid}, {_p}) is true:
+        stop
+    if {bridge::party_duels::%{_tid}%::%{_fromId}%::token} is not {_token}:
+        send "&8[&dParty&8] &cDesafio inexistente ou já encerrado." to {_p}
+        stop
+    if {bridge::party_duels::%{_tid}%::%{_fromId}%::deadline} <= (unix timestamp of now):
+        delete {bridge::party_duels::%{_tid}%::%{_fromId}%::*}
+        send "&8[&dParty&8] &cO desafio de party expirou." to {_p}
+        stop
+    if {bridge::party::%{_fromId}%::exists} is not true:
+        delete {bridge::party_duels::%{_tid}%::%{_fromId}%::*}
+        send "&8[&dParty&8] &cA party desafiante não existe mais." to {_p}
+        stop
+    set {_arena} to {bridge::party_duels::%{_tid}%::%{_fromId}%::arena}
+    delete {bridge::party_duels::%{_tid}%::%{_fromId}%::*}
+    set {_s1} to new BridgePartyList()
+    set {_s2} to new BridgePartyList()
+    loop {bridge::party::%{_fromId}%::members::*}:
+        set {_mp} to bridge_partyPlayer(loop-value)
+        if {_mp} is set:
+            if {bridge::player::%{_mp}'s uuid%::state} is set:
+                send "&8[&dParty&8] &c%name of {_mp}% da party desafiante está ocupado." to {_p}
+                stop
+            {_s1}.add({_mp})
+    loop {bridge::party::%{_tid}%::members::*}:
+        set {_mp} to bridge_partyPlayer(loop-value)
+        if {_mp} is set:
+            if {bridge::player::%{_mp}'s uuid%::state} is set:
+                send "&8[&dParty&8] &c%name of {_mp}% da sua party está ocupado." to {_p}
+                stop
+            {_s2}.add({_mp})
+    if {_s1}.size() < 1:
+        send "&8[&dParty&8] &cA party desafiante não tem integrantes online." to {_p}
+        stop
+    if {_s2}.size() < 1:
+        send "&8[&dParty&8] &cSua party não tem integrantes online." to {_p}
+        stop
+    if bridge_launchTeamMatch({_s1}, {_s2}, {_arena}, false) is not true:
+        send "&8[&dParty&8] &cNão foi possível iniciar a partida em %{_arena}%." to {_p}
+        stop
+    bridge_partyChat({_fromId}, "&aDesafio aceito! Iniciando &f%{_s1}.size()%v%{_s2}.size()% &aem &f%{_arena}%&a.")
+    bridge_partyChat({_tid}, "&aDesafio aceito! Iniciando &f%{_s1}.size()%v%{_s2}.size()% &aem &f%{_arena}%&a.")
 
 command /party [<text>] [<text>] [<text>]:
     aliases: /p
@@ -696,6 +844,21 @@ command /party [<text>] [<text>] [<text>]:
             bridge_partyChat({_id}, "&aLíder: &f%bridge_partyName({_target})%&a.")
             bridge_partyLeadershipChanged({_id})
             stop
+        if {_action} is "split":
+            set {_aArg} to arg-2
+            if {_aArg} is not set:
+                set {_aArg} to ""
+            bridge_partySplit(player, {_aArg})
+            stop
+        if {_action} is "duelar" or "duel" or "pvp":
+            set {_aArg} to arg-3
+            if {_aArg} is not set:
+                set {_aArg} to ""
+            bridge_partyDuelInvite(player, arg-2, {_aArg})
+            stop
+        if {_action} is "aceitarduelo":
+            bridge_partyDuelAccept(player, arg-2, arg-3)
+            stop
         send "&8[&dParty&8] &cAção desconhecida. &f/party ajuda" to player
 
 on join:
@@ -737,9 +900,9 @@ on quit:
 on load:
     set {-bridge::party_ready} to false
     set {-bridge::party_epoch} to BridgePartyUUID.randomUUID().toString()
-    set {bridge::tab::custom::party::1::*} to "ajuda", "criar", "lista", "convidar", "sair", "dissolver", "transferir", "adicionarlider", "expulsar", "votarexpulsao", "revolucao", "divulgar" and "privada"
+    set {bridge::tab::custom::party::1::*} to "ajuda", "criar", "lista", "convidar", "sair", "dissolver", "transferir", "adicionarlider", "expulsar", "votarexpulsao", "revolucao", "divulgar", "privada", "split" and "duelar"
     add "@players" to {bridge::tab::custom::party::1::*}
-    delete {bridge::tab::custom::party::2::*}
+    set {bridge::tab::custom::party::2::*} to "@players" and "@arenas"
     loop {bridge::parties::*}:
         set {_id} to loop-value
         set {bridge::party::%{_id}%::recovering} to true

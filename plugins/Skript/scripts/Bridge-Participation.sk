@@ -157,6 +157,27 @@ function bridge_reconnectPlayer(p: player, inst: text, team: integer):
         send "%{bridge::config::erro}% &cVocê já consta como presente; retorno não executado." to {_p}
         stop
     set {_arena} to {bridge::instance::%{_inst}%::arena}
+    set {_isWildcard} to false
+    if {bridge::instance::%{_inst}%::crisis_redistributed} is true:
+        set {_isWildcard} to true
+    else if {bridge::instance::%{_inst}%::crisis_resolved_no_redist} is true:
+        set {_isWildcard} to true
+    set {_oldTeam} to {_team}
+    if {_isWildcard} is true:
+        set {_c1} to bridge_presentCount({_inst}, 1)
+        set {_c2} to bridge_presentCount({_inst}, 2)
+        if {_c1} < {_c2}:
+            set {_team} to 1
+        else if {_c2} < {_c1}:
+            set {_team} to 2
+        else:
+            set {_team} to random integer between 1 and 2
+        if {_team} is not {_oldTeam}:
+            loop {bridge::instance::%{_inst}%::team::%{_oldTeam}%::players::*}:
+                set {_oldRef} to loop-value
+                if {_oldRef}'s uuid is {_u}:
+                    remove loop-value from {bridge::instance::%{_inst}%::team::%{_oldTeam}%::players::*}
+            set {bridge::instance::%{_inst}%::members::%{_u}%::team} to {_team}
     set {_orig} to {bridge::arena::%{_arena}%::team::%{_team}%::sponge}
     set {_dest} to bridge_getLoc({_orig}, {_inst})
     set {bridge::player::%{_u}%::instance} to {_inst}
@@ -177,7 +198,11 @@ function bridge_reconnectPlayer(p: player, inst: text, team: integer):
     set {_zero} to new Vector(0, 0, 0)
     {_p}.setVelocity({_zero})
     delete {bridge::return::%{_u}%::*}
-    send "%{bridge::config::prefix}% &aVocê retornou pelo spawn do seu time, com kit completo!" to {_p}
+    if {_isWildcard} is true:
+        set {_wTeamName} to bridge_getTeamName({bridge::arena::%{_arena}%::team::%{_team}%::color})
+        send "%{bridge::config::prefix}% &dVocê retornou como CURINGA no %{_wTeamName}% &d(spawn com kit completo)!" to {_p}
+    else:
+        send "%{bridge::config::prefix}% &aVocê retornou pelo spawn do seu time, com kit completo!" to {_p}
     set {_goCage} to false
     if {bridge::instance::%{_inst}%::in_pause} is true:
         set {_goCage} to true
@@ -196,7 +221,10 @@ function bridge_reconnectPlayer(p: player, inst: text, team: integer):
         else:
             send " &7A rodada está iniciando: aguarde a liberação na cage do seu time." to {_p}
     set {_backName} to bridge_getFormattedPlayerName({_p})
-    bridge_chatInstance({_inst}, "%{_backName}% &aretornou à partida pelo spawn do time.")
+    if {_isWildcard} is true:
+        bridge_chatInstance({_inst}, "%{_backName}% &dretornou como CURINGA pelo spawn do time.")
+    else:
+        bridge_chatInstance({_inst}, "%{_backName}% &aretornou à partida pelo spawn do time.")
     if {bridge::instance::%{_inst}%::frozen} is true:
         if {bridge::instance::%{_inst}%::freeze_reason} is "DISCONNECT":
             if bridge_absenceSufficient({_inst}) is true:
@@ -218,6 +246,9 @@ command /l [<text>]:
     executable by: players
     trigger:
         set {_u} to player's uuid
+        if {bridge::player::%{_u}%::state} is "SPECTATING":
+            bridge_specLeave(player, true)
+            stop
         if {bridge::player::%{_u}%::state} is "QUEUE":
             bridge_queueDepart(player, "saida voluntaria")
             send "%{bridge::config::prefix}% &eVocê saiu da fila de espera." to player
@@ -275,6 +306,9 @@ on join:
 
 on quit:
     set {_uuid} to player's uuid
+    if {bridge::player::%{_uuid}%::state} is "SPECTATING":
+        bridge_specLeave(player, false)
+        stop
     if {bridge::player::%{_uuid}%::state} is "QUEUE":
         bridge_queueDepart(player, "desconexao")
         stop
