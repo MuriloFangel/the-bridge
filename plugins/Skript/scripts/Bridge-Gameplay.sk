@@ -7,6 +7,7 @@
 
 import:
     org.bukkit.util.Vector
+    org.bukkit.entity.Arrow as BridgeArrowClass
     org.bukkit.event.entity.EntityDamageByEntityEvent as BridgeDamageByEntityEvent
     org.bukkit.event.entity.ProjectileLaunchEvent as BridgeArrowLaunchEvent
 
@@ -155,6 +156,8 @@ on consume of golden apple:
             send "%{bridge::config::prefix}% &eMaçã consumida &8| &7Vida restaurada; sem nova absorção nesta vida." to player
 
 on BridgeArrowLaunchEvent with priority highest:
+    if {-bridge::arrow_passthrough_spawn} is true:
+        stop
     if event.isCancelled() is true:
         stop
     set {_arrow} to event.getEntity()
@@ -391,8 +394,12 @@ on damage with priority highest:
                 cancel event
                 stop
         if bridge_combatAllowed({_a}, {_v}) is not true:
-            # Bloqueia dano/tag/feedback; NÃO declara atravessamento de aliados.
             cancel event
+            if {_projectile} is true:
+                if {_a} is not {_v}:
+                    if {bridge::player::%{_a}'s uuid%::instance} is {_inst}:
+                        if {bridge::player::%{_a}'s uuid%::team} is {bridge::player::%{_u}%::team}:
+                            bridge_passthroughAllyArrow({_raw}, {_a}, {_inst})
             stop
         set {-bridge::player::%{_u}%::last_attacker_name} to name of {_a}
         set {-bridge::player::%{_u}%::last_attacker_uuid} to {_a}'s uuid
@@ -419,6 +426,53 @@ on damage with priority highest:
         cancel event
         set {_killer} to bridge_validTagName({_v})
         bridge_respawnPlayer({_v}, "KILL", {_killer})
+
+
+# Recria flecha à frente do aliado mantendo trajetória, velocidade, crítico e vínculo da sessão (T09).
+function bridge_passthroughAllyArrow(arrow: object, shooter: player, inst: text):
+    set {_oldId} to {_arrow}.getUniqueId().toString()
+    set {_hops} to {-bridge::arrows::%{_oldId}%::hops}
+    if {_hops} is not set:
+        set {_hops} to 0
+    if {_hops} >= 6:
+        {_arrow}.remove()
+        delete {-bridge::arrows::%{_oldId}%::*}
+        delete {-bridge::arrow_entities::%{_oldId}%}
+        stop
+    set {_vel} to {_arrow}.getVelocity()
+    if {_vel}.lengthSquared() <= 0.0001:
+        {_arrow}.remove()
+        delete {-bridge::arrows::%{_oldId}%::*}
+        delete {-bridge::arrow_entities::%{_oldId}%}
+        stop
+    set {_dir} to {_vel}.clone().normalize().multiply(1.15)
+    set {_spawnLoc} to {_arrow}.getLocation().clone().add({_dir})
+    set {_w} to {_spawnLoc}.getWorld()
+    set {_crit} to {_arrow}.isCritical()
+    set {_kb} to {_arrow}.getKnockbackStrength()
+    set {_fire} to {_arrow}.getFireTicks()
+    set {_sid} to {-bridge::arrows::%{_oldId}%::match_id}
+    {_arrow}.remove()
+    delete {-bridge::arrows::%{_oldId}%::*}
+    delete {-bridge::arrow_entities::%{_oldId}%}
+    set {-bridge::arrow_passthrough_spawn} to true
+    set {_newArrow} to {_w}.spawn({_spawnLoc}, BridgeArrowClass.class)
+    delete {-bridge::arrow_passthrough_spawn}
+    if {_newArrow} is not set:
+        stop
+    {_newArrow}.setShooter({_shooter})
+    {_newArrow}.setVelocity({_vel})
+    {_newArrow}.setCritical({_crit})
+    {_newArrow}.setKnockbackStrength({_kb})
+    if {_fire} > 0:
+        {_newArrow}.setFireTicks({_fire})
+    {_newArrow}.setBounce(false)
+    set {_newId} to {_newArrow}.getUniqueId().toString()
+    set {-bridge::arrows::%{_newId}%::instance} to {_inst}
+    set {-bridge::arrows::%{_newId}%::match_id} to {_sid}
+    set {-bridge::arrows::%{_newId}%::shooter} to {_shooter}'s uuid
+    set {-bridge::arrows::%{_newId}%::hops} to {_hops} + 1
+    set {-bridge::arrow_entities::%{_newId}%} to {_newArrow}
 
 
 # Um ataque autorizado pertence à mesma sessão ativa e a times adversários.

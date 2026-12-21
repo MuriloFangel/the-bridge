@@ -108,6 +108,10 @@ function bridge_startRound(inst: text, goalScorerName: text = ""):
     if {bridge::instance::%{_inst}%::state} is not "CAGE":
         bridge_removeCage({_inst})
         stop
+    if {bridge::instance::%{_inst}%::frozen} is true:
+        stop
+    if {bridge::instance::%{_inst}%::in_pause} is true:
+        stop
 
     bridge_removeCage({_inst})
     set {bridge::instance::%{_inst}%::state} to "INGAME"

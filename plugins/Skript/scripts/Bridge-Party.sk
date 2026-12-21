@@ -89,7 +89,7 @@ function bridge_partyDissolve(id: text, reason: text):
     remove {_id} from {bridge::parties::*}
     delete {bridge::party::%{_id}%::*}
 
-function bridge_partySuccession(id: text):
+function bridge_partySuccession(id: text, forceNotify: boolean = false):
     if {bridge::party::%{_id}%::vote::active} is true:
         stop
     set {_now} to unix timestamp of now
@@ -127,6 +127,8 @@ function bridge_partySuccession(id: text):
                     exit loop
     if {_changed} is true:
         bridge_partyLeadershipChanged({_id})
+    else if {_forceNotify} is true:
+        bridge_partyLeadershipChanged({_id})
 
 function bridge_partyRemove(id: text, u: text, reason: text):
     if bridge_partyId({_u}) is not {_id}:
@@ -144,8 +146,7 @@ function bridge_partyRemove(id: text, u: text, reason: text):
         bridge_partyDissolve({_id}, "nenhum integrante conectado")
         stop
     if {_wasLeader} is true:
-        bridge_partyLeadershipChanged({_id})
-        bridge_partySuccession({_id})
+        bridge_partySuccession({_id}, true)
 
 function bridge_partyBlocked(id: text, p: player) :: boolean:
     if {bridge::party::%{_id}%::vote::active} is true:
@@ -154,7 +155,7 @@ function bridge_partyBlocked(id: text, p: player) :: boolean:
     return false
 
 function bridge_partyCreate(p: player):
-    set {_u} to "%{_p}'s uuid%"
+    set {_u} to {_p}'s uuid
     if bridge_partyId({_u}) is not "":
         send "&8[&dParty&8] &cVocê já está em uma party." to {_p}
         stop
@@ -170,7 +171,7 @@ function bridge_partyCreate(p: player):
     bridge_partyChat({_id}, "&aParty criada, privada. Você é o líder. &f/party ajuda")
 
 function bridge_partyInvite(p: player, nick: text):
-    set {_u} to "%{_p}'s uuid%"
+    set {_u} to {_p}'s uuid
     set {_id} to bridge_partyId({_u})
     if bridge_partyLeader({_id}, {_u}) is not true:
         send "&8[&dParty&8] &cSomente líderes podem convidar." to {_p}
@@ -200,7 +201,7 @@ function bridge_partyInvite(p: player, nick: text):
     execute console command "tellraw %{_targetName}% {""text"":""[ACEITAR E ENTRAR NA PARTY]"",""color"":""green"",""clickEvent"":{""action"":""run_command"",""value"":""/party aceitar %{_id}% %{_token}%""}}"
 
 function bridge_partyJoin(p: player, id: text, token: text, publicEntry: boolean, confirmed: boolean):
-    set {_u} to "%{_p}'s uuid%"
+    set {_u} to {_p}'s uuid
     set {_old} to bridge_partyId({_u})
     if {bridge::party::%{_id}%::exists} is not true:
         send "&8[&dParty&8] &cEssa party não existe mais." to {_p}
@@ -315,7 +316,7 @@ function bridge_partyElectionStart(id: text, runoff: boolean):
     bridge_partyVotePrompt({_id})
 
 function bridge_partyVoteStart(p: player, id: text, kind: text, target: text):
-    set {_u} to "%{_p}'s uuid%"
+    set {_u} to {_p}'s uuid
     if bridge_partyLeader({_id}, {_u}) is true:
         send "&8[&dParty&8] &cEssa proposta é de integrante comum. Líder tem os comandos de gestão." to {_p}
         stop
@@ -472,7 +473,7 @@ function bridge_partyVoteEvaluate(id: text, expired: boolean):
     bridge_partyElectionStart({_id}, true)
 
 function bridge_partyVoteCast(p: player, id: text, token: text, choice: text):
-    set {_u} to "%{_p}'s uuid%"
+    set {_u} to {_p}'s uuid
     if {bridge::party::%{_id}%::vote::active} is not true:
         send "&8[&dParty&8] &cNão há votação nesta party." to {_p}
         stop
@@ -564,7 +565,7 @@ command /party [<text>] [<text>] [<text>]:
         if {-bridge::party_ready} is not true:
             send "&8[&dParty&8] &eMódulo em recuperação. Tente novamente em instantes." to player
             stop
-        set {_u} to "%player's uuid%"
+        set {_u} to player's uuid
         set {bridge::party_names::%{_u}%} to name of player
         set {_id} to bridge_partyId({_u})
         set {_action} to arg-1
@@ -698,7 +699,7 @@ command /party [<text>] [<text>] [<text>]:
         send "&8[&dParty&8] &cAção desconhecida. &f/party ajuda" to player
 
 on join:
-    set {_u} to "%player's uuid%"
+    set {_u} to player's uuid
     set {bridge::party_names::%{_u}%} to name of player
     set {_id} to bridge_partyId({_u})
     if {_id} is "":
@@ -717,7 +718,7 @@ on join:
     bridge_partySuccession({_id})
 
 on quit:
-    set {_u} to "%player's uuid%"
+    set {_u} to player's uuid
     set {_id} to bridge_partyId({_u})
     if {_id} is "":
         stop

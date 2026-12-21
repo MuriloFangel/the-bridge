@@ -340,14 +340,16 @@ command /bridge [<text>] [<text>] [<text>] [<text>]:
                 set {_axis} to "X"
                 if {_bNegX}.getData() is not 0:
                     set {_t1_color} to {_bNegX}.getData()
-                if {_bPosX}.getType().getId() is not 0:
-                    set {_t2_color} to {_bPosX}.getData()
+                if {_bPosX}.getType().getId() is 159:
+                    if {_bPosX}.getData() is not 0:
+                        set {_t2_color} to {_bPosX}.getData()
             else if {_bNegZ}.getType().getId() is 159:
                 set {_axis} to "Z"
                 if {_bNegZ}.getData() is not 0:
                     set {_t1_color} to {_bNegZ}.getData()
-                if {_bPosZ}.getType().getId() is not 0:
-                    set {_t2_color} to {_bPosZ}.getData()
+                if {_bPosZ}.getType().getId() is 159:
+                    if {_bPosZ}.getData() is not 0:
+                        set {_t2_color} to {_bPosZ}.getData()
 
             if {_axis} is "X":
                 set {_minX} to -80

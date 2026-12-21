@@ -150,6 +150,8 @@ function bridge_sidebarTime(inst: text) :: text:
     if {bridge::instance::%{_inst}%::voting::active} is true:
         if {bridge::instance::%{_inst}%::voting::type} is "GOL DE OURO":
             return "&eVOTAÇÃO (GOL DE OURO)"
+    if {bridge::instance::%{_inst}%::golden_goal} is true:
+        return "&600:00 (GOL DE OURO)"
     set {_remaining} to {bridge::instance::%{_inst}%::time_remaining}
     if {_remaining} is not set:
         set {_remaining} to 900

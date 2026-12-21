@@ -178,7 +178,12 @@ function bridge_reconnectPlayer(p: player, inst: text, team: integer):
     {_p}.setVelocity({_zero})
     delete {bridge::return::%{_u}%::*}
     send "%{bridge::config::prefix}% &aVocê retornou pelo spawn do seu time, com kit completo!" to {_p}
+    set {_goCage} to false
     if {bridge::instance::%{_inst}%::in_pause} is true:
+        set {_goCage} to true
+    else if {bridge::instance::%{_inst}%::state} is "CAGE":
+        set {_goCage} to true
+    if {_goCage} is true:
         set {_cageOrig} to {bridge::arena::%{_arena}%::team::%{_team}%::cage}
         if {_cageOrig} is not set:
             set {_cageOrig} to location 7 blocks above {_orig}
@@ -186,7 +191,10 @@ function bridge_reconnectPlayer(p: player, inst: text, team: integer):
             set pitch of {_cageOrig} to pitch of {_orig}
         set {_cageDest} to bridge_getLoc({_cageOrig}, {_inst})
         teleport {_p} to {_cageDest}
-        send " &7A pausa solicitada ainda está ativa: aguarde na cage do seu time." to {_p}
+        if {bridge::instance::%{_inst}%::in_pause} is true:
+            send " &7A pausa solicitada ainda está ativa: aguarde na cage do seu time." to {_p}
+        else:
+            send " &7A rodada está iniciando: aguarde a liberação na cage do seu time." to {_p}
     set {_backName} to bridge_getFormattedPlayerName({_p})
     bridge_chatInstance({_inst}, "%{_backName}% &aretornou à partida pelo spawn do time.")
     if {bridge::instance::%{_inst}%::frozen} is true:
