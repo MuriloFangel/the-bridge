@@ -34,19 +34,8 @@ Esta decisão torna obrigatória para todas as votações a conclusão antecipad
 - Se o tempo regulamentar acabar durante um pedido ainda pendente, aplicar normalmente o encerramento por placar ou o fluxo de gol de ouro; o pedido não pode estender a partida.
 - Motivo explicitado pelo administrador: impedir que pedidos de pausa sejam usados para parar o tempo enquanto o combate continua, especialmente em uma partida empatada.
 
-Esta decisão reforça a regra já presente nas seções de relógio e pausa do README. A publicação deste texto não altera o Core, não executa reload e não aprova testes.
+Esta decisão reforça a regra já presente nas seções de relógio e pausa do README.
 
-<!-- BEGIN BRIDGE DOC TB-20261102T064922Z-06ED614E -->
-### Entregas — decisão do administrador em 02/11/2026
-
-REQUISITO: um script alterado = somente o .sk completo no artefato. Vários scripts = um único ZIP contendo somente os .sk. Não anexar manifesto, documentação, relatório ou diff. Correções curtas podem ser entregues em bloco pronto de PowerShell, com hash da base, backup fora da árvore carregável e sem reload/restart automático; não pedir edição manual de trechos.
-
-Manifestos/registros/propostas documentais vão diretamente para ai-deliveries após a validação combinada, com as confirmações exigidas. Impedimentos são declarados, sem gerar anexos documentais automaticamente. Esta decisão posterior prevalece sobre instruções anteriores de ZIP opcional ou anexar JSON.
-
-Testes de gameplay ficam para o administrador ao final dos fechamentos; carregamento não é gameplay validado. Flechas atravessarem aliados continuam pendentes. A edição da fonte canônica PROMPT-NOVO-CHAT.md e sua reprodução no README ainda está pendente do fluxo de gestão; este registro não afirma alteração desses arquivos.
-<!-- END BRIDGE DOC TB-20261102T064922Z-06ED614E -->
-
-<!-- BEGIN BRIDGE DOC TB-20261103T044205Z-FB185E98 -->
 ### 2026-11-03 — Decisões de party anteriores à implementação
 
 REQUISITO do administrador. Registro documental: não declara implementação, carregamento ou teste. Prioridade: party antes do modo de times; R1/R2 continuam pendentes. Não antecipar 2v2, party vs party, split, equilíbrio, redistribuição ou cages dinâmicas. Preservar gameplay e separar estado de votos da party dos votos da partida.
@@ -86,19 +75,12 @@ REQUISITO do administrador. Registro documental: não declara implementação, c
 - Uma consulta por party de cada vez, incluindo turnos. Bloquear ações de alteração da party durante votação; comandos de expulsão explicitamente bloqueados inclusive para líderes. Consulta e voto continuam disponíveis. Parties diferentes não compartilham trava.
 - Desconexão real não pode ser bloqueada; todos offline dissolve e invalida processos.
 - PENDENTE de definição operacional: enumeração final dos demais comandos bloqueados; mudanças de eleitorado/candidatos por desconexão; alteração de votos; zero votos na eleição; interação entre bloqueio e sucessão automática. Não inventar decisões para esses ramos.
-- PENDENTE: sintaxes finais dos comandos, implementação e testes. Este registro independente de código não altera scripts nem autoriza reload/restart. Propostas não aprovadas sobre filas/partidas não são promovidas a requisitos por este registro.
-<!-- END BRIDGE DOC TB-20261103T044205Z-FB185E98 -->
+- PENDENTE: sintaxes finais dos comandos, implementação e testes.
 
-<!-- BEGIN BRIDGE DOC TB-20261103T045209Z-6E1F3E1E -->
 ### 2026-11-03 — Complemento aprovado: políticas das consultas de party
-
-REQUISITO aprovado pelo administrador após TB-20261103T044205Z-FB185E98. Complementa as pendências daquele bloco; não declara implementação, carregamento ou teste.
 
 - Primeiro voto válido é definitivo. Solicitante não recebe SIM automático: precisa votar.
 - Quem desconecta perde elegibilidade e voto naquela consulta. Reconectar não o reinsere nela. Candidato desconectado é retirado; votos nele são anulados com aviso. Se não restar candidato, cancelar a eleição sem substituir a liderança pelo resultado eleitoral.
 - Eleição encerrada sem votos válidos é cancelada; liderança anterior permanece, sujeita às regras normais de ausência. Não eleger com zero votos por antiguidade.
 - Sucessão cujo prazo vence durante consulta fica pendente até seu encerramento, revalidando liderança e presença. Se todos ficarem offline, dissolver imediatamente.
 - Durante consulta ficam disponíveis ajuda, consulta da lista e voto. Ações de alteração da composição, liderança e acesso ficam bloqueadas, incluindo expulsão, transferência/adição de líder, nova proposta, convite/aceite/troca/entrada pública, publicidade, saída voluntária e dissolução por comando. Desconexão real não é bloqueável.
-
-Ainda não constitui evidência de aplicação de código. Votações da party não compartilham estado nem executam resultados das votações de partida. Implementação, carregamento e testes permanecem estados separados.
-<!-- END BRIDGE DOC TB-20261103T045209Z-6E1F3E1E -->
