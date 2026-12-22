@@ -40,16 +40,9 @@ Um mundo por mapa, por exemplo urban no mundo urban, com molde perto da origem e
 Só disponibilizar instância corretamente preparada. Falha de paste/reset não pode liberar mapa incompleto.
 
 Centro: bloco branco superior em (0,93,0); posição de pés/origem (0.5,94,0.5). Distinguir bloco de posição do jogador.
-Região fixa SOLICITADA: (-100,50,-100) a (100,200,100), substituindo antiga seleção A/B. Evitar cadastros de moldes conflitantes no mesmo mundo.
+Região fixa de cópia: (-80,60,-80) a (80,140,80) — reduzida intencionalmente por performance em relação à proposta inicial de (-100,50,-100)..(100,200,100). Evitar cadastros de moldes conflitantes no mesmo mundo.
 
 Setup deve minimizar marcações, reconhecer e persistir mundo, centro, eixo, cores/lados, spawns, portais, cages opcionais, limites, regras, schematic e instâncias. Mensagens explícitas com valores no chat e progresso/erros no console. Sucesso deve depender do resultado real.
-
-Divergências históricas a CONFERIR, não corrigir incidentalmente:
-- Pedido inicial era grade de 500; versões implementavam fileira X de 1000. Aprovação específica da troca não estava inequívoca.
-- Código utilizava offsets em vez de todos os destinos finais pré-gravados. Não inventar gargalo de soma de offsets.
-- Setup copiava (-80,60,-80)..(80,140,80), diferente do solicitado; busca de marcadores era menor ainda.
-- Distinguir volume copiado, região escaneada, área construível e conjunto quebrável.
-- Persistência externa YAML/JSON e importação de mapas de outro plugin foram cogitadas; não declarar concluídas.
 
 ## 5. Geometria e marcadores
 

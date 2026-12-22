@@ -128,6 +128,48 @@ function bridge_updateScoreboard(p: player):
     bridge_sidebarRender({_p}, {_obj})
     {-bridge::sidebar_pending}.remove({_obj})
     bridge_sidebarApply({_p}, {_sb}, {_obj}, {_actual}, {_wanted})
+    bridge_updateNametags({_p}, {_sb})
+
+# Nametags na cor do time via Scoreboard Teams (compatível 1.8.8, atualiza em trocas/curinga).
+function bridge_updateNametags(p: player, sb: object):
+    set {_u} to {_p}'s uuid
+    set {_state} to {bridge::player::%{_u}%::state}
+    delete {_inst}
+    if {_state} is "INGAME":
+        set {_inst} to {bridge::player::%{_u}%::instance}
+    else if {_state} is "SPECTATING":
+        set {_inst} to {bridge::player::%{_u}%::spec_instance}
+    if {_inst} is not set:
+        loop "br_t1" and "br_t2":
+            set {_tm} to {_sb}.getTeam(loop-value)
+            if {_tm} is set:
+                {_tm}.unregister()
+        stop
+    set {_arena} to {bridge::instance::%{_inst}%::arena}
+    if {_arena} is not set:
+        stop
+    loop 2 times:
+        set {_t} to loop-value
+        set {_tKey} to "br_t%{_t}%"
+        set {_tm} to {_sb}.getTeam({_tKey})
+        if {_tm} is not set:
+            set {_tm} to {_sb}.registerNewTeam({_tKey})
+        set {_cData} to {bridge::arena::%{_arena}%::team::%{_t}%::color}
+        set {_prefix} to colored bridge_getTeamColorCode({_cData})
+        if {_tm}.getPrefix() is not {_prefix}:
+            {_tm}.setPrefix({_prefix})
+        delete {_desired::*}
+        loop {bridge::instance::%{_inst}%::team::%{_t}%::players::*}:
+            set {_mp} to loop-value-2
+            if bridge_isPresent({_mp}, {_inst}) is true:
+                set {_mName} to name of {_mp}
+                set {_desired::%{_mName}%} to true
+                if {_tm}.hasEntry({_mName}) is false:
+                    {_tm}.addEntry({_mName})
+        loop ...{_tm}.getEntries():
+            set {_entry} to loop-value-2
+            if {_desired::%{_entry}%} is not true:
+                {_tm}.removeEntry({_entry})
 
 function bridge_setScoreLine(obj: object, text: text, score: integer):
     set {_line} to colored {_text}

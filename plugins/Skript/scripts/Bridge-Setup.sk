@@ -245,9 +245,14 @@ function bridge_showHelp(p: player, page: text = "geral"):
         bridge_tellrawCmd({_p}, "/bridge ajuda arena", "Cadastrar molde, spawns, cages e limites", false)
         bridge_tellrawCmd({_p}, "/bridge ajuda admin", "Lobby, menu, reset de instância e footer", false)
     else if {_page} is "jogo":
-        bridge_tellrawCmd({_p}, "/arenas", "Abre o seletor de arenas", false)
-        bridge_tellrawCmd({_p}, "/jogar [arena]", "Entra na fila 1v1; aliases: /play e /join", true)
-        bridge_tellrawCmd({_p}, "/l", "Sai da fila ou vai ao lobby; retorno quando disponível", false)
+        bridge_tellrawCmd({_p}, "/arenas", "Abre o seletor paginado de arenas (1v1/2v2/spec)", false)
+        bridge_tellrawCmd({_p}, "/jogar [arena|aleatorio]", "Entra na fila 1v1; aliases: /play e /join", true)
+        bridge_tellrawCmd({_p}, "/jogar2v2 [arena|aleatorio]", "Entra na fila 2v2 (solo ou party até 4)", true)
+        bridge_tellrawCmd({_p}, "/bridgefila divulgar", "Divulga sua fila atual no chat com botão clicável", false)
+        bridge_tellrawCmd({_p}, "/party ajuda", "Comandos de party, split e party vs party (/p)", false)
+        bridge_tellrawCmd({_p}, "/spec [jogador|sair]", "Assiste partidas em andamento ou abre o menu", true)
+        bridge_tellrawCmd({_p}, "/layout", "Edita e salva os slots da sua hotbar (/kit)", false)
+        bridge_tellrawCmd({_p}, "/l", "Sai da fila/spec ou vai ao lobby; retorno quando disponível", false)
         bridge_tellrawCmd({_p}, "/retornar", "Volta à sessão vinculada pelo spawn do time", false)
         bridge_tellrawCmd({_p}, "/stats [jogador]", "Consulta perfil salvo; aliases: /status e /perfil", true)
         send " &7Entrar efetivamente em outra partida encerra o retorno à anterior." to {_p}
@@ -920,6 +925,9 @@ function bridge_configApply(actor: object, arena: text, prop: text, value: numbe
 function bridge_menuAction(p: player, slot: integer, click: text):
     set {_u} to {_p}'s uuid
     set {_kind} to {-bridge::menu::%{_u}%::kind}
+    if {_kind} is "LAYOUT":
+        bridge_layoutHandleClick({_p}, {_slot})
+        stop
     if {_kind} is "SPEC_LIST":
         set {_inst} to {-bridge::menu::%{_u}%::slots::%{_slot}%}
         if {_inst} is not set:

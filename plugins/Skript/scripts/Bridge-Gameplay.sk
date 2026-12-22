@@ -584,9 +584,13 @@ function bridge_arrowReloadTick(p: player):
     if {bridge::player::%{_u}%::arrow_reload::remaining} > 0:
         stop
     delete {bridge::player::%{_u}%::arrow_reload::*}
-    # Normaliza para uma flecha, inclusive se outra fonte inseriu uma no intervalo.
+    # Normaliza para uma flecha no slot configurado pelo jogador.
     remove all arrows from {_p}'s inventory
-    set slot 8 of {_p}'s inventory to 1 arrow
+    set {_arrowSlot} to bridge_layoutSlot({_u}, "ARROW", 8)
+    if slot {_arrowSlot} of {_p}'s inventory is air:
+        set slot {_arrowSlot} of {_p}'s inventory to 1 arrow
+    else:
+        give 1 arrow to {_p}
     bridge_corePling({_p}, 1.8)
     bridge_sendActionBar({_p}, "&a●●●●●●● &8| &a+1 Flecha regenerada!")
     send "%{bridge::config::prefix}% &aFlecha reposta &8| &7O arco esta disponivel." to {_p}

@@ -212,6 +212,22 @@ function bridge_resetInstance(id: text) :: boolean:
     set {bridge::instance::%{_id}%::ready} to false
     set {_success} to bridge_pasteSchematic({_arena}, {_ox}, {_oy}, {_oz})
     if {_success} is true:
+        # Limpa flechas e itens dropados apenas dentro da área desta instância.
+        set {_origCenter} to {bridge::arena::%{_arena}%::center}
+        if {_origCenter} is set:
+            set {_instCenter} to bridge_getLoc({_origCenter}, {_id})
+            set {_w} to world of {_instCenter}
+            set {_cx} to x-coordinate of {_instCenter}
+            set {_cz} to z-coordinate of {_instCenter}
+            if {_w} is set:
+                loop ...{_w}.getEntities():
+                    set {_ent} to loop-value
+                    set {_et} to {_ent}.getType().name()
+                    if {_et} is "ARROW" or "DROPPED_ITEM":
+                        set {_el} to {_ent}.getLocation()
+                        if abs({_el}.getX() - {_cx}) <= 105:
+                            if abs({_el}.getZ() - {_cz}) <= 105:
+                                {_ent}.remove()
         set {bridge::instance::%{_id}%::state} to "IDLE"
         set {bridge::instance::%{_id}%::ready} to true
         if {bridge::instances::free::*} does not contain {_id}:

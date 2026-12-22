@@ -42,10 +42,10 @@ command /stats [<offline player>]:
         set {_g} to bridge_getStat({_target}, "goals")
         set {_p} to bridge_getStat({_target}, "games")
 
-        # Cálculo de KDR
+        # Cálculo de KDR formatado com até 2 casas decimais
         set {_kdr} to 0.0
         if {_m} > 0:
-            set {_kdr} to {_k} / {_m}
+            set {_kdr} to round(({_k} / {_m}) * 100) / 100
         else if {_k} > 0:
             set {_kdr} to {_k}
 

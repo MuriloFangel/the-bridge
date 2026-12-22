@@ -1,13 +1,193 @@
 # ================================================================
-# THE BRIDGE - KIT E ARMADURA / IDENTIDADE DE VIDA E PROTEÇÃO
-# Fornece funções ao Bridge-Core.sk. Sem eventos, comandos ou inicialização de partida.
+# THE BRIDGE - KIT, ARMADURA E LAYOUT INDIVIDUAL (/layout)
 # ================================================================
 
 import:
+    org.bukkit.Bukkit as BridgeLoadoutBukkit
     org.bukkit.Material
     org.bukkit.Color
+    org.bukkit.Sound as BridgeLoadoutSound
     org.bukkit.inventory.ItemStack
     org.bukkit.enchantments.Enchantment
+    java.util.Arrays as BridgeLoadoutArrays
+
+# ---------------------------------------------------------
+# LAYOUT INDIVIDUAL DE HOTBAR (SLOTS 0..8 POR UUID)
+# ---------------------------------------------------------
+function bridge_layoutSlot(u: text, key: text, defaultSlot: integer) :: integer:
+    set {_s} to {bridge::layout::%{_u}%::%{_key}%}
+    if {_s} is set:
+        if {_s} >= 0:
+            if {_s} <= 8:
+                return floor({_s})
+    return {_defaultSlot}
+
+function bridge_layoutBuildPreview(key: text, selected: boolean) :: object:
+    if {_key} is "SWORD":
+        set {_item} to new ItemStack(Material.IRON_SWORD, 1)
+        set {_name} to "&fEspada de Ferro"
+    else if {_key} is "BOW":
+        set {_item} to new ItemStack(Material.BOW, 1)
+        set {_name} to "&fArco"
+    else if {_key} is "PICK":
+        set {_item} to new ItemStack(Material.DIAMOND_PICKAXE, 1)
+        {_item}.addUnsafeEnchantment(Enchantment.DIG_SPEED, 2)
+        set {_name} to "&bPicareta (Eficiência II)"
+    else if {_key} is "CLAY1":
+        set {_item} to new ItemStack(Material.STAINED_CLAY, 64, 11)
+        set {_name} to "&9Argila (Pilha 1)"
+    else if {_key} is "CLAY2":
+        set {_item} to new ItemStack(Material.STAINED_CLAY, 64, 11)
+        set {_name} to "&9Argila (Pilha 2)"
+    else if {_key} is "GAPPLE":
+        set {_item} to new ItemStack(Material.GOLDEN_APPLE, 8)
+        set {_name} to "&6Maçãs Douradas (8x)"
+    else if {_key} is "ARROW":
+        set {_item} to new ItemStack(Material.ARROW, 1)
+        set {_name} to "&eFlecha (Reposição 3,5s)"
+    else:
+        set {_item} to new ItemStack(Material.STAINED_GLASS_PANE, 1, 7)
+        set {_name} to "&7Slot Vazio"
+    set {_meta} to {_item}.getItemMeta()
+    if {_selected} is true:
+        {_meta}.setDisplayName(colored "&a&l[SELECIONADO] %{_name}%")
+        {_meta}.setLore(BridgeLoadoutArrays.asList(colored "&eClique em outro slot (1-9) para trocar."))
+    else:
+        {_meta}.setDisplayName(colored {_name})
+        {_meta}.setLore(BridgeLoadoutArrays.asList(colored "&7Clique para selecionar e trocar de posição."))
+    {_item}.setItemMeta({_meta})
+    return {_item}
+
+function bridge_openLayoutMenu(p: player, resetDraft: boolean = false):
+    set {_u} to {_p}'s uuid
+    if {_resetDraft} is true:
+        delete {-bridge::layout_draft::%{_u}%::*}
+        delete {-bridge::layout_selected::%{_u}%}
+    if {-bridge::layout_draft::%{_u}%::ready} is not true:
+        delete {-bridge::layout_draft::%{_u}%::*}
+        loop 9 times:
+            set {_i} to loop-value - 1
+            set {-bridge::layout_draft::%{_u}%::slot::%{_i}%} to "EMPTY"
+        set {_sS} to bridge_layoutSlot({_u}, "SWORD", 0)
+        set {_sB} to bridge_layoutSlot({_u}, "BOW", 1)
+        set {_sP} to bridge_layoutSlot({_u}, "PICK", 2)
+        set {_sC1} to bridge_layoutSlot({_u}, "CLAY1", 3)
+        set {_sC2} to bridge_layoutSlot({_u}, "CLAY2", 4)
+        set {_sG} to bridge_layoutSlot({_u}, "GAPPLE", 5)
+        set {_sA} to bridge_layoutSlot({_u}, "ARROW", 8)
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sS}%} to "SWORD"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sB}%} to "BOW"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sP}%} to "PICK"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sC1}%} to "CLAY1"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sC2}%} to "CLAY2"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sG}%} to "GAPPLE"
+        set {-bridge::layout_draft::%{_u}%::slot::%{_sA}%} to "ARROW"
+        set {-bridge::layout_draft::%{_u}%::ready} to true
+
+    set {_inv} to BridgeLoadoutBukkit.createInventory(null, 27, colored "&8The Bridge - Editor de Layout")
+    bridge_menuBind({_p}, {_inv}, "LAYOUT")
+    set {_sel} to {-bridge::layout_selected::%{_u}%}
+
+    loop 9 times:
+        set {_i} to loop-value - 1
+        set {_k} to {-bridge::layout_draft::%{_u}%::slot::%{_i}%}
+        if {_k} is not set:
+            set {_k} to "EMPTY"
+        set {_isSel} to false
+        if {_sel} is {_i}:
+            set {_isSel} to true
+        set {_it} to bridge_layoutBuildPreview({_k}, {_isSel})
+        {_inv}.setItem({_i}, {_it})
+
+    set {_sep} to new ItemStack(Material.STAINED_GLASS_PANE, 1, 15)
+    set {_smeta} to {_sep}.getItemMeta()
+    {_smeta}.setDisplayName(colored "&8▲ Sua Hotbar (Slots 1 a 9)")
+    {_sep}.setItemMeta({_smeta})
+    loop 9 times:
+        {_inv}.setItem(8 + loop-value, {_sep})
+
+    set {_save} to new ItemStack(Material.STAINED_CLAY, 1, 5)
+    set {_sm} to {_save}.getItemMeta()
+    {_sm}.setDisplayName(colored "&a&lSalvar Layout")
+    {_sm}.setLore(BridgeLoadoutArrays.asList(colored "&7Salva a ordem atual para suas próximas vidas/partidas."))
+    {_save}.setItemMeta({_sm})
+    {_inv}.setItem(20, {_save})
+
+    set {_rst} to new ItemStack(Material.STAINED_CLAY, 1, 4)
+    set {_rm} to {_rst}.getItemMeta()
+    {_rm}.setDisplayName(colored "&e&lRestaurar Padrão")
+    {_rm}.setLore(BridgeLoadoutArrays.asList(colored "&7Volta os itens para o layout original do The Bridge."))
+    {_rst}.setItemMeta({_rm})
+    {_inv}.setItem(22, {_rst})
+
+    set {_cls} to new ItemStack(Material.STAINED_CLAY, 1, 14)
+    set {_cm} to {_cls}.getItemMeta()
+    {_cm}.setDisplayName(colored "&c&lCancelar")
+    {_cls}.setItemMeta({_cm})
+    {_inv}.setItem(24, {_cls})
+
+    {_p}.openInventory({_inv})
+
+function bridge_layoutHandleClick(p: player, slot: integer):
+    set {_u} to {_p}'s uuid
+    if {_slot} >= 0:
+        if {_slot} <= 8:
+            set {_sel} to {-bridge::layout_selected::%{_u}%}
+            if {_sel} is not set:
+                set {-bridge::layout_selected::%{_u}%} to {_slot}
+                {_p}.playSound({_p}.getLocation(), BridgeLoadoutSound.CLICK, 1.0, 1.2)
+                bridge_openLayoutMenu({_p}, false)
+                stop
+            if {_sel} is {_slot}:
+                delete {-bridge::layout_selected::%{_u}%}
+                {_p}.playSound({_p}.getLocation(), BridgeLoadoutSound.CLICK, 1.0, 0.8)
+                bridge_openLayoutMenu({_p}, false)
+                stop
+            set {_k1} to {-bridge::layout_draft::%{_u}%::slot::%{_sel}%}
+            set {_k2} to {-bridge::layout_draft::%{_u}%::slot::%{_slot}%}
+            set {-bridge::layout_draft::%{_u}%::slot::%{_sel}%} to {_k2}
+            set {-bridge::layout_draft::%{_u}%::slot::%{_slot}%} to {_k1}
+            delete {-bridge::layout_selected::%{_u}%}
+            {_p}.playSound({_p}.getLocation(), BridgeLoadoutSound.NOTE_PLING, 1.0, 1.6)
+            bridge_openLayoutMenu({_p}, false)
+            stop
+    if {_slot} is 20:
+        delete {bridge::layout::%{_u}%::*}
+        loop 9 times:
+            set {_i} to loop-value - 1
+            set {_k} to {-bridge::layout_draft::%{_u}%::slot::%{_i}%}
+            if {_k} is set:
+                if {_k} is not "EMPTY":
+                    set {bridge::layout::%{_u}%::%{_k}%} to {_i}
+        delete {-bridge::layout_draft::%{_u}%::*}
+        delete {-bridge::layout_selected::%{_u}%}
+        close {_p}'s inventory
+        {_p}.playSound({_p}.getLocation(), BridgeLoadoutSound.LEVEL_UP, 1.0, 1.5)
+        send "%{bridge::config::sucesso}% &aSeu layout de hotbar foi salvo! &7Ele será aplicado no próximo kit/respawn." to {_p}
+        stop
+    if {_slot} is 22:
+        delete {bridge::layout::%{_u}%::*}
+        delete {-bridge::layout_draft::%{_u}%::*}
+        delete {-bridge::layout_selected::%{_u}%}
+        {_p}.playSound({_p}.getLocation(), BridgeLoadoutSound.CLICK, 1.0, 1.0)
+        send "%{bridge::config::prefix}% &eLayout restaurado para o padrão." to {_p}
+        bridge_openLayoutMenu({_p}, true)
+        stop
+    if {_slot} is 24:
+        delete {-bridge::layout_draft::%{_u}%::*}
+        delete {-bridge::layout_selected::%{_u}%}
+        close {_p}'s inventory
+        stop
+
+command /layout:
+    aliases: /kit, /hotbar
+    executable by: players
+    trigger:
+        set {_u} to player's uuid
+        if {bridge::player::%{_u}%::state} is "INGAME":
+            send "%{bridge::config::erro}% &cEdite seu layout fora de partida (no lobby ou fila)." to player
+            stop
+        bridge_openLayoutMenu(player, true)
 
 # ---------------------------------------------------------
 # ARMADURA E KIT UNBREAKABLE
@@ -67,37 +247,44 @@ function bridge_giveKit(p: player, teamColorData: integer):
 
     remove regeneration from {_p}
     remove absorption from {_p}
-    delete {bridge::player::%{_p}'s uuid%::gapple_eaten}
-    delete {-bridge::player::%{_p}'s uuid%::last_attacker_name}
-    delete {-bridge::player::%{_p}'s uuid%::last_attacker_time}
+    delete {bridge::player::%{_u}%::gapple_eaten}
+    delete {-bridge::player::%{_u}%::last_attacker_name}
+    delete {-bridge::player::%{_u}%::last_attacker_time}
+
+    set {_sSword} to bridge_layoutSlot({_u}, "SWORD", 0)
+    set {_sBow} to bridge_layoutSlot({_u}, "BOW", 1)
+    set {_sPick} to bridge_layoutSlot({_u}, "PICK", 2)
+    set {_sClay1} to bridge_layoutSlot({_u}, "CLAY1", 3)
+    set {_sClay2} to bridge_layoutSlot({_u}, "CLAY2", 4)
+    set {_sGapple} to bridge_layoutSlot({_u}, "GAPPLE", 5)
+    set {_sArrow} to bridge_layoutSlot({_u}, "ARROW", 8)
 
     set {_sword} to new ItemStack(Material.IRON_SWORD, 1)
     set {_mS} to {_sword}.getItemMeta()
     {_mS}.spigot().setUnbreakable(true)
     {_sword}.setItemMeta({_mS})
-    set slot 0 of {_p}'s inventory to {_sword}
+    set slot {_sSword} of {_p}'s inventory to {_sword}
 
     set {_bow} to new ItemStack(Material.BOW, 1)
     set {_mB} to {_bow}.getItemMeta()
     {_mB}.spigot().setUnbreakable(true)
     {_bow}.setItemMeta({_mB})
-    set slot 1 of {_p}'s inventory to {_bow}
+    set slot {_sBow} of {_p}'s inventory to {_bow}
 
     set {_pick} to new ItemStack(Material.DIAMOND_PICKAXE, 1)
     {_pick}.addUnsafeEnchantment(Enchantment.DIG_SPEED, 2)
     set {_mP} to {_pick}.getItemMeta()
     {_mP}.spigot().setUnbreakable(true)
     {_pick}.setItemMeta({_mP})
-    set slot 2 of {_p}'s inventory to {_pick}
+    set slot {_sPick} of {_p}'s inventory to {_pick}
 
     set {_clay} to new ItemStack(Material.STAINED_CLAY, 64)
     {_clay}.setDurability({_teamColorData})
-    set slot 3 of {_p}'s inventory to {_clay}
-    set slot 4 of {_p}'s inventory to {_clay}
+    set slot {_sClay1} of {_p}'s inventory to {_clay}
+    set slot {_sClay2} of {_p}'s inventory to {_clay}
 
-    set slot 5 of {_p}'s inventory to 8 golden apples
-    set slot 8 of {_p}'s inventory to 1 arrow
+    set slot {_sGapple} of {_p}'s inventory to 8 golden apples
+    set slot {_sArrow} of {_p}'s inventory to 1 arrow
 
     bridge_giveLeatherArmor({_p}, {_teamColorData})
     {_p}.updateInventory()
-
